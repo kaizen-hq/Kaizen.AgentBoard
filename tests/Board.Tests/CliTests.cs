@@ -41,10 +41,16 @@ public class CliTests
         Assert.Contains("WORKING", capture.Stdout);
         Assert.Contains("EMPTY", capture.Stdout);
         Assert.Contains("cards · stable", capture.Stdout);
+        Assert.Contains("[J] jump", capture.Stdout);
+        Assert.Contains("10 [0]", capture.Stdout);
+        Assert.Contains("11 [-]", capture.Stdout);
+        Assert.Contains("12 [=]", capture.Stdout);
+        Assert.Contains("! BLOCKED", capture.Stdout);
+        Assert.Contains("● WORKING", capture.Stdout);
 
         var clicked = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_CLICK"] = "3" });
         Assert.Equal(0, clicked.ExitCode);
-        Assert.Contains("> 3  EMPTY", clicked.Stdout);
+        Assert.Contains("▸ 3", clicked.Stdout);
 
         var details = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_DETAILS"] = "1" });
         Assert.Equal(0, details.ExitCode);
@@ -52,12 +58,12 @@ public class CliTests
 
         var place = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_PLACE_ESC"] = "1" });
         Assert.Equal(0, place.ExitCode);
-        Assert.Contains("arrows/1-9 0-= select", place.Stdout);
-        Assert.DoesNotContain("place in slot 1-9 0-=", place.Stdout);
+        Assert.Contains("[J] jump", place.Stdout);
+        Assert.DoesNotContain("place in slot", place.Stdout);
 
         var down = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_DOWN"] = "1" });
         Assert.Equal(0, down.ExitCode);
-        Assert.Contains("> 4  EMPTY", down.Stdout);
+        Assert.Contains("▸ 4", down.Stdout);
     }
 
     [Fact]

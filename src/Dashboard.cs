@@ -73,9 +73,9 @@ internal static class Dashboard
         {
             using var before = auto.CreateSnapshot();
             var beforeText = before.GetScreenText();
-            if (FindText(beforeText, $"{clickSlot}  EMPTY") is { } point)
+            if (FindText(beforeText, $"{SlotTitle(clickSlot)}  ") is { } point)
                 await auto.ClickAtAsync(point.X + 1, point.Y + 2, MouseButton.Left);
-            await auto.WaitUntilTextAsync($"> {clickSlot}  EMPTY", TimeSpan.FromSeconds(2));
+            await auto.WaitUntilTextAsync($"▸ {SlotTitle(clickSlot)}", TimeSpan.FromSeconds(2));
         }
 
         if (Environment.GetEnvironmentVariable("BOARD_UI_DETAILS") == "1")
@@ -87,16 +87,16 @@ internal static class Dashboard
         if (Environment.GetEnvironmentVariable("BOARD_UI_PLACE_ESC") == "1")
         {
             await auto.KeyAsync(Hex1bKey.P);
-            await auto.WaitUntilTextAsync("place in slot 1-9 0-=", TimeSpan.FromSeconds(2));
+            await auto.WaitUntilTextAsync("place in slot", TimeSpan.FromSeconds(2));
             await auto.EscapeAsync();
-            await auto.WaitUntilTextAsync("arrows/1-9 0-= select", TimeSpan.FromSeconds(2));
+            await auto.WaitUntilTextAsync("[J] jump", TimeSpan.FromSeconds(2));
         }
 
         if (Environment.GetEnvironmentVariable("BOARD_UI_DOWN") == "1")
         {
             await auto.KeyAsync(Hex1bKey.DownArrow);
             var columns = CardColumns(state);
-            await auto.WaitUntilTextAsync($"> {1 + columns}  EMPTY", TimeSpan.FromSeconds(2));
+            await auto.WaitUntilTextAsync($"▸ {SlotTitle(1 + columns)}", TimeSpan.FromSeconds(2));
         }
 
         using var snapshot = auto.CreateSnapshot();
@@ -213,16 +213,16 @@ internal static class Dashboard
                     bar.Divider("  "),
                     bar.Section($"{(state.Cards ? "cards" : "list")} · {(state.Stable ? "stable" : "missions")}")
                 ]),
-                v.Text(Hint(state)).Ellipsis()
             };
 
             if (state.Details)
                 children.Add(selected is null ? BuildEmptyDetails(v, state.SelectedSlot) : BuildDetails(v, selected));
             else if (state.Cards)
-                children.Add(WithoutCardKeys(v, v.VScrollPanel(BuildCards(v, sessions, selected, state))));
+                children.Add(WithoutCardKeys(v, v.VScrollPanel(BuildCards(v, sessions, selected, state))).FillHeight());
             else
-                children.Add(WithoutCardKeys(v, v.VScrollPanel(BuildList(v, sessions, selected, state))));
+                children.Add(WithoutCardKeys(v, v.VScrollPanel(BuildList(v, sessions, selected, state))).FillHeight());
 
+            children.Add(v.Text(Hint(state)).Ellipsis());
             return children.ToArray();
         }).InputBindings(b => BindBoard(b, sessions, state, selected));
     }
@@ -245,7 +245,7 @@ internal static class Dashboard
                             : Card(w, session, marked);
                         var clickedSlot = slot;
                         var clicked = session;
-                        return Clickable(w, card, () => ClickSlot(sessions, state, clickedSlot, clicked));
+                        return w.Padding(0, 1, 0, 1, Clickable(w, card, () => ClickSlot(sessions, state, clickedSlot, clicked)));
                     }).ToArray())
                 };
                 if (overflow.Count > 0)
@@ -254,7 +254,7 @@ internal static class Dashboard
                     for (var i = 0; i < overflow.Count; i++)
                     {
                         var session = overflow[i];
-                        var mark = i == state.SelectedOverflow ? ">" : " ";
+                        var mark = i == state.SelectedOverflow ? "▸" : " ";
                         var label = Replay.PrimaryLabel(session);
                         var row = v.ThemePanel(
                             theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
@@ -283,7 +283,7 @@ internal static class Dashboard
                     children.Add(v.WrapPanel(w => cards.Select(s =>
                     {
                         var clicked = s;
-                        return Clickable(w, Card(w, s, s.SessionId == selected?.SessionId), () => ClickSession(sessions, state, clicked));
+                        return w.Padding(0, 1, 0, 1, Clickable(w, Card(w, s, s.SessionId == selected?.SessionId), () => ClickSession(sessions, state, clicked)));
                     }).ToArray()));
                     group.Clear();
                 }
@@ -299,7 +299,7 @@ internal static class Dashboard
                 children.Add(v.WrapPanel(w => cards.Select(s =>
                 {
                     var clicked = s;
-                    return Clickable(w, Card(w, s, s.SessionId == selected?.SessionId), () => ClickSession(sessions, state, clicked));
+                    return w.Padding(0, 1, 0, 1, Clickable(w, Card(w, s, s.SessionId == selected?.SessionId), () => ClickSession(sessions, state, clicked)));
                 }).ToArray()));
             }
 
@@ -311,14 +311,18 @@ internal static class Dashboard
     {
         var label = Replay.PrimaryLabel(session);
         var color = StateColor(label);
-        var title = $"{(selected ? "> " : "")}{session.Slot}  {label}";
+        var title = CardTitle(session.Slot, label, selected);
         return ctx.ThemePanel(
-            theme => theme
-                .Set(GlobalTheme.ForegroundColor, color)
-                .Set(BorderTheme.BorderColor, selected ? Hex1bColor.White : color)
-                .Set(BorderTheme.TitleColor, selected ? Hex1bColor.White : color)
-                .Set(ProgressTheme.FilledForegroundColor, color)
-                .Set(SpinnerTheme.ForegroundColor, color),
+            theme =>
+            {
+                var next = theme
+                    .Set(GlobalTheme.ForegroundColor, color)
+                    .Set(BorderTheme.BorderColor, selected ? Hex1bColor.White : color)
+                    .Set(BorderTheme.TitleColor, selected ? Hex1bColor.White : color)
+                    .Set(ProgressTheme.FilledForegroundColor, color)
+                    .Set(SpinnerTheme.ForegroundColor, color);
+                return NeedsYou(label) ? ApplyHeavyBorder(next) : next;
+            },
             ctx.Border(card =>
             {
                 var summary = Replay.SummaryLine(session);
@@ -327,17 +331,17 @@ internal static class Dashboard
                     : summary;
                 Hex1bWidget meter;
                 if (session.ProgressCurrent is not null && session.ProgressTotal is not null)
-                    meter = card.Progress(session.ProgressCurrent.Value, 0, session.ProgressTotal.Value);
+                    meter = card.Padding(1, 1, 0, 0, card.Progress(session.ProgressCurrent.Value, 0, session.ProgressTotal.Value));
                 else if (session.ProgressCurrent is not null)
                     meter = card.Text(Progress(session));
                 else if (label == "WORKING")
                     meter = card.HStack(h => [h.Spinner(), h.Text(" working")]);
                 else
-                    meter = card.Text("");
+                    meter = card.Text($"{StateMark(label)} {label.ToLowerInvariant()}");
 
                 return
                 [
-                    card.Text($"{session.Client ?? "agent"}  ·  {Age(session)}").Ellipsis(),
+                    card.Text(ClientAge(session)).Ellipsis(),
                     card.Text(Replay.DisplayName(session)).Ellipsis(),
                     card.Text(summaryLine).Ellipsis(),
                     meter
@@ -348,17 +352,17 @@ internal static class Dashboard
 
     static Hex1bWidget EmptyCard(WidgetContext<WrapPanelWidget> ctx, int slot, bool selected)
     {
-        var color = Hex1bColor.DarkGray;
-        var title = $"{(selected ? "> " : "")}{slot}  EMPTY";
+        var color = selected ? Hex1bColor.White : Hex1bColor.DarkGray;
+        var title = CardTitle(slot, "EMPTY", selected);
         return ctx.ThemePanel(
             theme => theme
                 .Set(GlobalTheme.ForegroundColor, color)
-                .Set(BorderTheme.BorderColor, selected ? Hex1bColor.White : color)
-                .Set(BorderTheme.TitleColor, selected ? Hex1bColor.White : color),
+                .Set(BorderTheme.BorderColor, color)
+                .Set(BorderTheme.TitleColor, color),
             ctx.Border(card =>
             [
                 card.Text(""),
-                card.Text("empty"),
+                card.Center(card.Text("·")),
                 card.Text(""),
                 card.Text("")
             ]).Title(title).FixedWidth(34).FixedHeight(6)
@@ -375,7 +379,7 @@ internal static class Dashboard
                 for (var slot = 1; slot <= BoardStore.SlotCount; slot++)
                 {
                     var session = sessions.Find(s => s.Slot == slot);
-                    var mark = state.SelectedOverflow < 0 && slot == state.SelectedSlot ? ">" : " ";
+                    var mark = state.SelectedOverflow < 0 && slot == state.SelectedSlot ? "▸" : " ";
                     var clickedSlot = slot;
                     var clicked = session;
                     if (session is null)
@@ -402,7 +406,7 @@ internal static class Dashboard
                     for (var i = 0; i < overflow.Count; i++)
                     {
                         var session = overflow[i];
-                        var mark = i == state.SelectedOverflow ? ">" : " ";
+                        var mark = i == state.SelectedOverflow ? "▸" : " ";
                         var label = Replay.PrimaryLabel(session);
                         var row = v.ThemePanel(
                             theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
@@ -426,7 +430,7 @@ internal static class Dashboard
                 }
 
                 var label = Replay.PrimaryLabel(session);
-                var mark = session.SessionId == selected?.SessionId ? ">" : " ";
+                var mark = session.SessionId == selected?.SessionId ? "▸" : " ";
                 var line = $"{mark} ● [{session.Slot}] {label,-8} {session.Client ?? "-",-8} {Replay.DisplayName(session)}  {Replay.SummaryLine(session)}  {Age(session)}";
                 var row = v.ThemePanel(
                     theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
@@ -497,7 +501,7 @@ internal static class Dashboard
             for (var i = 0; i < state.Panes.Count; i++)
             {
                 var pane = state.Panes[i];
-                var mark = i == state.PaneIndex ? ">" : " ";
+                var mark = i == state.PaneIndex ? "▸" : " ";
                 var index = i;
                 lines.Add(Clickable(v, v.Text($"{mark} {pane.Device}  {pane.Title}  pid {pane.Pid}").Ellipsis(), () => state.PaneIndex = index));
             }
@@ -674,8 +678,53 @@ internal static class Dashboard
 
     static string Hint(DashState state) =>
         state.Moving
-            ? "place in slot 1-9 0-=   Esc cancel"
-            : "arrows/1-9 0-= select   J jump   V view   M mode   P place   D defrag   L link   Q quit";
+            ? "place in slot   [1-9] [0] [-] [=]   [Esc] cancel"
+            : "[↑↓←→] [1-9 0-=] select  [J] jump  [↵] open  [V] view  [M] mode  [P] place  [D] defrag  [L] link  [Q] quit";
+
+    static string CardTitle(int slot, string label, bool selected) =>
+        $"{(selected ? "▸" : " ")} {SlotTitle(slot)}  {StateMark(label)} {label}";
+
+    static string SlotTitle(int slot) => slot switch
+    {
+        10 => "10 [0]",
+        11 => "11 [-]",
+        12 => "12 [=]",
+        _ => slot.ToString()
+    };
+
+    static string StateMark(string label) => label switch
+    {
+        "BLOCKED" or "QUESTION" or "APPROVAL" or "FAILED" => "!",
+        "WORKING" => "●",
+        "READY" => "✓",
+        "EMPTY" => "·",
+        _ => "·"
+    };
+
+    static bool NeedsYou(string label) =>
+        label is "BLOCKED" or "QUESTION" or "APPROVAL" or "FAILED";
+
+    static Hex1bTheme ApplyHeavyBorder(Hex1bTheme theme) =>
+        theme
+            .Set(BorderTheme.TopLeftCorner, "╔")
+            .Set(BorderTheme.TopRightCorner, "╗")
+            .Set(BorderTheme.BottomLeftCorner, "╚")
+            .Set(BorderTheme.BottomRightCorner, "╝")
+            .Set(BorderTheme.HorizontalLine, "═")
+            .Set(BorderTheme.VerticalLine, "║")
+            .Set(BorderTheme.TopLine, "═")
+            .Set(BorderTheme.BottomLine, "═")
+            .Set(BorderTheme.LeftLine, "║")
+            .Set(BorderTheme.RightLine, "║");
+
+    static string ClientAge(SessionState session)
+    {
+        var client = session.Client ?? "agent";
+        var age = Age(session);
+        var width = 30;
+        var gap = Math.Max(1, width - client.Length - age.Length);
+        return client + new string(' ', gap) + age;
+    }
 
     static List<SessionState> Overflow(List<SessionState> sessions) =>
         sessions.Where(s => s.Slot is < 1 or > BoardStore.SlotCount).OrderBy(Replay.DisplayName).ThenBy(s => s.SessionId).ToList();
@@ -746,10 +795,18 @@ internal static class Dashboard
     {
         var width = state.LayoutWidth > 0 ? state.LayoutWidth : 110;
         var height = state.LayoutHeight > 0 ? state.LayoutHeight : 36;
-        var columns = Math.Max(1, width / 34);
+        var columns = ColumnsForWidth(width);
         var rows = (BoardStore.SlotCount + columns - 1) / columns;
-        if (2 + rows * 6 > height)
-            columns = Math.Max(1, (width - 1) / 34);
+        if (3 + rows * 7 > height)
+            columns = ColumnsForWidth(width - 1);
+        return columns;
+    }
+
+    static int ColumnsForWidth(int width)
+    {
+        var columns = 1;
+        while ((columns + 1) * 35 <= width)
+            columns++;
         return columns;
     }
 
