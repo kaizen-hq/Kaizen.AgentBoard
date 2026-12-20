@@ -345,15 +345,9 @@ internal static class Dashboard
                 var summaryLine = string.Equals(summary, Replay.DisplayName(session), StringComparison.Ordinal)
                     ? ""
                     : summary;
-                Hex1bWidget meter;
-                if (session.ProgressCurrent is not null && session.ProgressTotal is not null)
-                    meter = card.Padding(1, 1, 0, 0, card.Progress(session.ProgressCurrent.Value, 0, session.ProgressTotal.Value));
-                else if (session.ProgressCurrent is not null)
-                    meter = card.Text(Progress(session));
-                else if (label == "WORKING")
-                    meter = card.HStack(h => [h.Spinner(), h.Text(" working")]);
-                else
-                    meter = card.Text($"{StateMark(label)} {label.ToLowerInvariant()}");
+                Hex1bWidget meter = label == "WORKING"
+                    ? card.HStack(h => [h.Spinner(), h.Text(" working")])
+                    : card.Text($"{StateMark(label)} {label.ToLowerInvariant()}");
 
                 return
                 [
