@@ -104,7 +104,9 @@ internal static class Dashboard
         {
             lines.Add("");
             lines.Add($"Slot {selected.Slot}  {Replay.PrimaryLabel(selected)}");
-            lines.Add($"Name     {selected.Name ?? "-"}");
+            lines.Add($"Name     {Replay.DisplayName(selected)}");
+            if (!string.IsNullOrWhiteSpace(selected.Name) && selected.Name != selected.ConversationName)
+                lines.Add($"Check-in {selected.Name}");
             lines.Add($"Client   {selected.Client ?? "-"}");
             lines.Add($"Task     {selected.Task ?? "-"}");
             lines.Add($"Project  {selected.Project ?? "-"}");
@@ -126,7 +128,10 @@ internal static class Dashboard
                 var mark = session.SessionId == selected.SessionId ? ">" : " ";
                 lines.Add($"{mark} ┌─ {session.Slot}  {Replay.PrimaryLabel(session)} ─────────");
                 lines.Add($"  │ {session.Client ?? "agent"}  ·  {Age(session)}");
-                lines.Add($"  │ {Replay.SummaryLine(session)}");
+                lines.Add($"  │ {Replay.DisplayName(session)}");
+                var summary = Replay.SummaryLine(session);
+                if (!string.Equals(summary, Replay.DisplayName(session), StringComparison.Ordinal))
+                    lines.Add($"  │ {summary}");
                 lines.Add($"  │ {Progress(session)}");
                 lines.Add("  └────────────────────────");
             }
@@ -148,7 +153,7 @@ internal static class Dashboard
                 }
 
                 var mark = session.SessionId == selected.SessionId ? ">" : " ";
-                lines.Add($"{mark} [{session.Slot}] {Replay.PrimaryLabel(session),-8} {session.Client ?? "-",-8} {Replay.SummaryLine(session)}  {Age(session)}");
+                lines.Add($"{mark} [{session.Slot}] {Replay.PrimaryLabel(session),-8} {session.Client ?? "-",-8} {Replay.DisplayName(session)}  {Replay.SummaryLine(session)}  {Age(session)}");
             }
         }
 

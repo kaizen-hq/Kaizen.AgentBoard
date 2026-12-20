@@ -171,6 +171,24 @@ public class CliTests
     }
 
     [Fact]
+    public void Grok_client_wins_over_claude_compat_hooks_and_uses_session_title()
+    {
+        using var home = new TempHome();
+        var metaDir = Path.Combine(home.Home, ".grok", "agent-host", "sessions", "grok-1");
+        Directory.CreateDirectory(metaDir);
+        File.WriteAllText(Path.Combine(metaDir, "meta.json"), """{"sessionId":"grok-1","title":"Agent Board layout"}""");
+
+        Emit(home, """{"sessionId":"grok-1","eventId":"g1","kind":"session.started","data":{"client":"grok"}}""");
+        Emit(home, """{"sessionId":"grok-1","eventId":"c1","kind":"tool.started","data":{"client":"claude","toolName":"read_file"}}""");
+
+        var json = Run("list --json", home.BoardHome, home: home.Home);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var session = doc.RootElement.GetProperty("sessions")[0];
+        Assert.Equal("grok", session.GetProperty("client").GetString());
+        Assert.Equal("Agent Board layout", session.GetProperty("name").GetString());
+    }
+
+    [Fact]
     public void Grok_setup_apply_creates_mcp_servers_when_missing()
     {
         using var home = new TempHome();

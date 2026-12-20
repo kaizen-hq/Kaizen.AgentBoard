@@ -145,7 +145,7 @@ internal static class BoardApp
         foreach (var session in view.Sessions)
         {
             var state = Replay.SnapshotState(session);
-            var name = session.Name ?? session.Task ?? session.SessionId;
+            var name = Replay.DisplayName(session);
             Console.WriteLine($"{session.Slot}\t{state}\t{name}\t{Replay.SummaryLine(session)}");
         }
     }
@@ -259,7 +259,7 @@ internal static class Snapshot
                 SessionId = session.SessionId,
                 State = Replay.SnapshotState(session),
                 Label = Replay.PrimaryLabel(session),
-                Name = session.Name,
+                Name = Replay.DisplayName(session),
                 Client = session.Client,
                 Task = session.Task,
                 Project = session.Project,

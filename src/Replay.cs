@@ -22,6 +22,7 @@ internal sealed class SessionState
     public string SessionId { get; set; } = "";
     public int Slot { get; set; }
     public string? Name { get; set; }
+    public string? ConversationName { get; set; }
     public string? Client { get; set; }
     public string? Task { get; set; }
     public string? Project { get; set; }
@@ -78,6 +79,7 @@ internal static class Replay
             session.Slot = slot;
             if (locations.Locations.TryGetValue(session.SessionId, out var location))
                 session.Destination = location;
+            SessionNames.Apply(session);
             view.Sessions.Add(session);
         }
 
@@ -90,7 +92,7 @@ internal static class Replay
         session.LastReport = ev.At;
         var d = ev.Data;
         if (!string.IsNullOrWhiteSpace(d.Client))
-            session.Client = d.Client;
+            session.Client = PreferClient(session.Client, d.Client);
         if (!string.IsNullOrWhiteSpace(d.Project))
             session.Project = d.Project;
         if (!string.IsNullOrWhiteSpace(d.Cwd) && string.IsNullOrWhiteSpace(session.Project))
@@ -263,7 +265,19 @@ internal static class Replay
             return request.Question;
         if (session.Permissions.Count > 0)
             return session.Permissions[0].Message;
-        return session.Message ?? session.Task ?? session.Name ?? session.SessionId;
+        return session.Message ?? session.Task ?? DisplayName(session);
+    }
+
+    public static string DisplayName(SessionState session) =>
+        session.ConversationName ?? session.Name ?? session.Task ?? session.Project ?? session.Client ?? session.SessionId;
+
+    static string PreferClient(string? current, string incoming)
+    {
+        if (string.Equals(current, "grok", StringComparison.Ordinal) || string.Equals(incoming, "grok", StringComparison.Ordinal))
+            return "grok";
+        if (string.Equals(current, "codex", StringComparison.Ordinal) || string.Equals(incoming, "codex", StringComparison.Ordinal))
+            return "codex";
+        return incoming;
     }
 
     static void ResetWork(SessionState session)
