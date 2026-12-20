@@ -55,7 +55,7 @@ for the operator.
 | `session.started` | Client session started or resumed. The session is open and idle until work begins. |
 | `session.ended` | Client session ended |
 | `turn.started` | User prompt, including a follow-up. Current blockers become earlier. |
-| `turn.ended` | Turn ended. Matching approvals clear. Work is no longer in progress. |
+| `turn.ended` | Turn ended. Matching approvals clear. The session is ready for the next prompt. |
 | `task.completed` | Successful completion. Current blockers become earlier. |
 | `task.failed` | Turn or task failed |
 | `tool.started` | Tool began |

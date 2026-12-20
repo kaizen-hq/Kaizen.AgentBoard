@@ -97,11 +97,11 @@ below. Keep the underlying work, requests and outcome available in Details.
 | Current nonblocking question or input notification | QUESTION | Needs You |
 | Pending permission observation or permission notification | APPROVAL | Needs You |
 | Reported failure | FAILED | Needs You |
-| Reported completion | READY | Ready for Review |
+| Turn ended or reported completion, within the last 5 minutes | READY | Ready for Review |
 | Closed session without a higher-priority state | ENDED | Hidden from the live board |
 | Work in progress | WORKING | Working |
 | Discovered process without a report | DETECTED | Other Sessions |
-| Open session with no other current state | IDLE | Other Sessions |
+| Open session with no other current state, or ready for more than 5 minutes | IDLE | Other Sessions |
 
 Show **Needs You** first, followed by **Working**, **Ready for Review**
 and **Other Sessions**. Within Needs You, sort blocked sessions first,

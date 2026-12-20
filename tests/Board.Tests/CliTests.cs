@@ -117,7 +117,7 @@ public class CliTests
     }
 
     [Fact]
-    public void Turn_end_and_idle_prompt_leave_the_session_idle()
+    public void Turn_end_and_idle_prompt_leave_the_session_ready()
     {
         using var home = new TempHome();
         Emit(home, """{"sessionId":"s","eventId":"1","kind":"session.started","data":{"client":"claude"}}""");
@@ -126,7 +126,7 @@ public class CliTests
 
         Emit(home, """{"sessionId":"s","eventId":"2b","kind":"tool.started","data":{"turnId":"t1","toolName":"Bash"}}""");
         Emit(home, """{"sessionId":"s","eventId":"3","kind":"turn.ended","data":{"turnId":"t1"}}""");
-        Assert.Equal("idle", State(home));
+        Assert.Equal("review", State(home));
         var idle = Run("list --json", home.BoardHome);
         using (var idleDoc = JsonDocument.Parse(idle.Stdout))
         {
@@ -140,8 +140,30 @@ public class CliTests
         var json = Run("list --json", home.BoardHome);
         using var doc = JsonDocument.Parse(json.Stdout);
         var session = doc.RootElement.GetProperty("sessions")[0];
-        Assert.Equal("idle", session.GetProperty("state").GetString());
+        Assert.Equal("review", session.GetProperty("state").GetString());
         Assert.Equal(0, session.GetProperty("requests").GetArrayLength());
+    }
+
+    [Fact]
+    public void Ready_session_becomes_idle_after_five_quiet_minutes()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"s","eventId":"1","at":"2026-12-19T17:59:00Z","kind":"turn.started","data":{"turnId":"t1"}}""");
+        Emit(home, """{"sessionId":"s","eventId":"2","at":"2026-12-19T18:00:00Z","kind":"turn.ended","data":{"turnId":"t1"}}""");
+        Assert.Equal("idle", State(home));
+    }
+
+    [Fact]
+    public void Ended_session_stays_hidden_after_its_ready_window_expires()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"gone","eventId":"g1","at":"2026-12-19T17:59:00Z","kind":"turn.started","data":{"turnId":"t1"}}""");
+        Emit(home, """{"sessionId":"gone","eventId":"g2","at":"2026-12-19T18:00:00Z","kind":"turn.ended","data":{"turnId":"t1"}}""");
+        Emit(home, """{"sessionId":"gone","eventId":"g3","at":"2026-12-19T18:01:00Z","kind":"session.ended","data":{}}""");
+
+        var live = Run("list --json", home.BoardHome);
+        using var liveDoc = JsonDocument.Parse(live.Stdout);
+        Assert.Equal(0, liveDoc.RootElement.GetProperty("sessions").GetArrayLength());
     }
 
     [Fact]
@@ -312,7 +334,7 @@ public class CliTests
         var sessions = doc.RootElement.GetProperty("sessions");
         Assert.Equal(1, sessions.GetArrayLength());
         Assert.Equal("grok-1", sessions[0].GetProperty("sessionId").GetString());
-        Assert.Equal("idle", sessions[0].GetProperty("state").GetString());
+        Assert.Equal("review", sessions[0].GetProperty("state").GetString());
     }
 
     [Fact]

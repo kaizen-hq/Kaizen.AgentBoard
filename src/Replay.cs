@@ -172,7 +172,7 @@ internal static class Replay
                 ClearTurnPermissions(session, d.TurnId);
                 if (IsCurrentTurn(session, d.TurnId))
                 {
-                    session.Working = false;
+                    MarkReady(session, ev.At);
                     ClearToolMessage(session);
                 }
                 break;
@@ -239,7 +239,7 @@ internal static class Replay
             return "APPROVAL";
         if (session.Failed)
             return "FAILED";
-        if (session.Completed)
+        if (session.Completed && !ReadyExpired(session))
             return "READY";
         if (session.Closed)
             return "ENDED";
@@ -368,6 +368,20 @@ internal static class Replay
         session.Failed = false;
     }
 
+    static void MarkReady(SessionState session, DateTimeOffset at)
+    {
+        session.Completed = true;
+        session.Failed = false;
+        session.Working = false;
+        session.OutcomeAt = at;
+    }
+
+    static bool ReadyExpired(SessionState session)
+    {
+        var at = session.OutcomeAt ?? session.LastReport;
+        return DateTimeOffset.UtcNow - at >= TimeSpan.FromMinutes(5);
+    }
+
     static void ClearToolMessage(SessionState session)
     {
         if (IsToolMessage(session.Message))
@@ -450,7 +464,7 @@ internal static class Replay
 
         if (type is "idle_prompt")
         {
-            session.Working = false;
+            MarkReady(session, at);
             ClearToolMessage(session);
             return;
         }
