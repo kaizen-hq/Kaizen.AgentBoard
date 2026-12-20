@@ -194,10 +194,12 @@ internal static class Replay
                 break;
             case "tool.started":
                 ResumeWork(session);
+                ClearAnonymousPermissions(session);
                 session.Message = d.ToolName is null ? session.Message : $"Running {d.ToolName}";
                 break;
             case "tool.finished":
                 ClearPermission(session, d.ToolUseId, d.ToolName);
+                ClearAnonymousPermissions(session);
                 break;
             case "tool.failed":
                 ClearPermission(session, d.ToolUseId, d.ToolName);
@@ -409,6 +411,9 @@ internal static class Replay
         session.Requests.RemoveAll(r => r.RequestId == requestId);
     }
 
+    static void ClearAnonymousPermissions(SessionState session) =>
+        session.Permissions.RemoveAll(p => string.IsNullOrWhiteSpace(p.ToolUseId) && string.IsNullOrWhiteSpace(p.ToolName));
+
     static void ClearPermission(SessionState session, string? toolUseId, string? toolName)
     {
         if (!string.IsNullOrWhiteSpace(toolUseId))
@@ -430,8 +435,9 @@ internal static class Replay
     static void ApplyNotification(SessionState session, BoardEventData d, DateTimeOffset at)
     {
         var type = d.NotificationType ?? "";
-        if (type is "permission_prompt" or "permission")
+        if (type is "permission_prompt" or "permission" or "agent_needs_input")
         {
+            session.Working = false;
             session.Permissions.Add(new PermissionWait
             {
                 Message = d.Message ?? "Permission needed",

@@ -138,13 +138,64 @@ internal static class SessionLiveness
         if (live is null)
             return;
         if (live.Contains(session.SessionId))
+        {
+            ApplyClaudeWaiting(session);
             return;
+        }
         if (DateTimeOffset.UtcNow - session.LastReport < Grace)
             return;
 
         session.Closed = true;
         session.Working = false;
         session.Permissions.Clear();
+    }
+
+    static void ApplyClaudeWaiting(SessionState session)
+    {
+        var waiting = ClaudeWaitingFor(session.SessionId);
+        if (string.IsNullOrWhiteSpace(waiting))
+            return;
+        if (!waiting.Contains("dialog", StringComparison.OrdinalIgnoreCase)
+            && !waiting.Contains("permission", StringComparison.OrdinalIgnoreCase)
+            && !waiting.Contains("input", StringComparison.OrdinalIgnoreCase))
+            return;
+        if (session.Permissions.Count > 0 || Replay.CurrentRequests(session).Any())
+            return;
+
+        session.Working = false;
+        session.Permissions.Add(new PermissionWait
+        {
+            Message = waiting,
+            At = session.LastReport
+        });
+    }
+
+    static string? ClaudeWaitingFor(string sessionId)
+    {
+        var dir = Path.Combine(SessionNames.Home(), ".claude", "sessions");
+        if (!Directory.Exists(dir))
+            return null;
+
+        foreach (var file in Directory.EnumerateFiles(dir, "*.json"))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(file));
+                var root = doc.RootElement;
+                var id = Str(root, "sessionId") ?? Str(root, "session_id");
+                if (!string.Equals(id, sessionId, StringComparison.Ordinal))
+                    continue;
+                var status = Str(root, "status");
+                if (!string.Equals(status, "waiting", StringComparison.OrdinalIgnoreCase))
+                    return null;
+                return Str(root, "waitingFor") ?? "waiting";
+            }
+            catch
+            {
+            }
+        }
+
+        return null;
     }
 
     static HashSet<string>? LiveClaudeSessions()

@@ -144,6 +144,17 @@ public class CliTests
     }
 
     [Fact]
+    public void Agent_needs_input_puts_a_working_session_in_approval()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"claude-1","eventId":"1","kind":"turn.started","data":{"client":"claude","turnId":"t1"}}""");
+        Emit(home, """{"sessionId":"claude-1","eventId":"2","kind":"tool.started","data":{"client":"claude","toolName":"Skill"}}""");
+        Assert.Equal("working", State(home));
+        Emit(home, """{"sessionId":"claude-1","eventId":"3","kind":"notification","data":{"client":"claude","notificationType":"agent_needs_input","message":"Claude wants to use your computer"}}""");
+        Assert.Equal("approval", State(home));
+    }
+
+    [Fact]
     public void Late_turn_end_does_not_stop_the_current_turn()
     {
         using var home = new TempHome();
