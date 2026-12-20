@@ -13,6 +13,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="tests/**" />
+    <InternalsVisibleTo Include="Board.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Hex1b" Version="0.176.0" />
     <PackageReference Include="ModelContextProtocol" Version="2.5.0" />
     <PackageReference Include="Tomlyn" Version="2.11.6" />

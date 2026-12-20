@@ -23,7 +23,9 @@ internal static class Setup
         }
 
         var exe = Environment.ProcessPath ?? "board";
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var home = Environment.GetEnvironmentVariable("HOME");
+        if (string.IsNullOrWhiteSpace(home))
+            home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return client switch
         {
             "claude" => SetupClaude(Path.Combine(home, ".claude", "settings.json"), exe, apply),

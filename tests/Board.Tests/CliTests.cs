@@ -1,0 +1,214 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Xunit;
+
+namespace Board.Tests;
+
+public class CliTests
+{
+    [Fact]
+    public void Help_lists_commands()
+    {
+        var result = Run("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("board emit", result.Stdout);
+        Assert.Contains("board mcp", result.Stdout);
+    }
+
+    [Fact]
+    public void Two_sessions_keep_stable_slots_and_only_requester_needs_attention()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"a","eventId":"a1","kind":"check_in","data":{"name":"same","task":"one","project":"agent-build"}}""");
+        Emit(home, """{"sessionId":"b","eventId":"b1","kind":"check_in","data":{"name":"same","task":"two","project":"agent-build"}}""");
+        Emit(home, """{"sessionId":"a","eventId":"a2","kind":"request_attention","data":{"question":"Need a decision?","blocking":true,"requestId":"q1"}}""");
+
+        var json = Run("list --json", home.BoardHome);
+        Assert.Equal(0, json.ExitCode);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var sessions = doc.RootElement.GetProperty("sessions");
+        Assert.Equal(2, sessions.GetArrayLength());
+        Assert.Equal(1, sessions[0].GetProperty("slot").GetInt32());
+        Assert.Equal(2, sessions[1].GetProperty("slot").GetInt32());
+        Assert.Equal("blocked", sessions[0].GetProperty("state").GetString());
+        Assert.Equal("working", sessions[1].GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public void Blocking_question_follow_up_then_same_request_returns()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"s","eventId":"1","kind":"check_in","data":{"task":"ask"}}""");
+        Emit(home, """{"sessionId":"s","eventId":"2","kind":"request_attention","data":{"question":"Which key?","blocking":true,"requestId":"q1"}}""");
+        Assert.Equal("blocked", State(home));
+
+        Emit(home, """{"sessionId":"s","eventId":"3","kind":"turn.started","data":{"turnId":"t2"}}""");
+        Assert.Equal("working", State(home));
+
+        Emit(home, """{"sessionId":"s","eventId":"4","kind":"request_attention","data":{"question":"Which key?","blocking":true,"requestId":"q1"}}""");
+        var json = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var session = doc.RootElement.GetProperty("sessions")[0];
+        Assert.Equal("blocked", session.GetProperty("state").GetString());
+        Assert.Equal(1, session.GetProperty("requests").GetArrayLength());
+        Assert.False(session.GetProperty("requests")[0].GetProperty("earlier").GetBoolean());
+    }
+
+    [Fact]
+    public void Emit_retry_is_idempotent_and_invalid_kind_fails()
+    {
+        using var home = new TempHome();
+        var first = Emit(home, """{"sessionId":"s","eventId":"same","kind":"check_in","data":{"task":"one"}}""");
+        var second = Emit(home, """{"sessionId":"s","eventId":"same","kind":"check_in","data":{"task":"one"}}""");
+        Assert.Equal(0, first.ExitCode);
+        Assert.Equal(0, second.ExitCode);
+        Assert.Equal("same", first.Stdout.Trim().Split('\n')[0]);
+
+        var bad = Emit(home, """{"sessionId":"s","eventId":"x","kind":"nope","data":{}}""");
+        Assert.NotEqual(0, bad.ExitCode);
+        Assert.Contains("unsupported event type", bad.Stderr);
+    }
+
+    [Fact]
+    public void Run_preserves_child_exit_status()
+    {
+        using var home = new TempHome();
+        var result = Run("run -- /bin/sh -c \"exit 7\"", home.BoardHome);
+        Assert.Equal(7, result.ExitCode);
+    }
+
+    [Fact]
+    public void Hook_failure_does_not_fail_the_client()
+    {
+        using var home = new TempHome();
+        var result = Run("hook grok", home.BoardHome, stdin: "{not json");
+        Assert.Equal(0, result.ExitCode);
+    }
+
+    [Fact]
+    public void Claude_hook_records_session_start()
+    {
+        using var home = new TempHome();
+        var result = Run("hook claude", home.BoardHome, stdin: """{"session_id":"claude-1","hook_event_name":"SessionStart","cwd":"/tmp/demo"}""");
+        Assert.Equal(0, result.ExitCode);
+        var json = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        Assert.Equal("claude-1", doc.RootElement.GetProperty("sessions")[0].GetProperty("sessionId").GetString());
+        Assert.Equal("working", doc.RootElement.GetProperty("sessions")[0].GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public void Setup_preview_writes_nothing_and_apply_is_idempotent()
+    {
+        using var home = new TempHome();
+        var settings = Path.Combine(home.Home, ".claude", "settings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+        File.WriteAllText(settings, """
+            {
+              "hooks": {
+                "SessionStart": [
+                  { "hooks": [ { "type": "command", "command": "echo keep-me" } ] }
+                ]
+              },
+              "mcpServers": {
+                "other": { "command": "other-server" }
+              }
+            }
+            """);
+
+        var preview = Run("setup claude", home.BoardHome, home: home.Home);
+        Assert.Equal(0, preview.ExitCode);
+        Assert.Contains("Preview only", preview.Stdout);
+        Assert.Contains("keep-me", File.ReadAllText(settings));
+        Assert.DoesNotContain("hook claude", File.ReadAllText(settings));
+
+        var apply1 = Run("setup claude --apply", home.BoardHome, home: home.Home);
+        Assert.Equal(0, apply1.ExitCode);
+        var afterFirst = File.ReadAllText(settings);
+        var firstCount = Count(afterFirst, "hook claude");
+        Assert.True(firstCount >= 1);
+
+        var apply2 = Run("setup claude --apply", home.BoardHome, home: home.Home);
+        Assert.Equal(0, apply2.ExitCode);
+        var text = File.ReadAllText(settings);
+        Assert.Contains("keep-me", text);
+        Assert.Contains("other-server", text);
+        Assert.Equal(firstCount, Count(text, "hook claude"));
+    }
+
+    static string State(TempHome home)
+    {
+        var json = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        return doc.RootElement.GetProperty("sessions")[0].GetProperty("state").GetString()!;
+    }
+
+    static CliResult Emit(TempHome home, string json) => Run("emit", home.BoardHome, stdin: json);
+
+    static CliResult Run(string args, string? boardHome = null, string? stdin = null, string? home = null)
+    {
+        var exe = BoardExe();
+        var psi = new ProcessStartInfo
+        {
+            FileName = exe,
+            Arguments = args,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        if (boardHome is not null)
+            psi.Environment["BOARD_HOME"] = boardHome;
+        if (home is not null)
+            psi.Environment["HOME"] = home;
+
+        using var process = Process.Start(psi)!;
+        if (stdin is not null)
+            process.StandardInput.Write(stdin);
+        process.StandardInput.Close();
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        return new CliResult(process.ExitCode, stdout, stderr);
+    }
+
+    static string BoardExe()
+    {
+        var dir = AppContext.BaseDirectory;
+        var candidate = Path.GetFullPath(Path.Combine(dir, "..", "..", "..", "..", "..", "bin", "Debug", "net11.0", "board"));
+        if (File.Exists(candidate))
+            return candidate;
+        var published = Path.GetFullPath(Path.Combine(dir, "board"));
+        if (File.Exists(published))
+            return published;
+        throw new FileNotFoundException("board executable not found", candidate);
+    }
+
+    static int Count(string text, string value)
+    {
+        var count = 0;
+        for (var i = 0; (i = text.IndexOf(value, i, StringComparison.Ordinal)) >= 0; i += value.Length)
+            count++;
+        return count;
+    }
+
+    sealed record CliResult(int ExitCode, string Stdout, string Stderr);
+
+    sealed class TempHome : IDisposable
+    {
+        public string Root { get; } = Path.Combine(Path.GetTempPath(), "board-test-" + Guid.NewGuid().ToString("n"));
+        public string Home => Path.Combine(Root, "home");
+        public string BoardHome => Path.Combine(Root, "store");
+
+        public TempHome()
+        {
+            Directory.CreateDirectory(Home);
+            Directory.CreateDirectory(BoardHome);
+        }
+
+        public void Dispose()
+        {
+            try { Directory.Delete(Root, recursive: true); } catch { }
+        }
+    }
+}

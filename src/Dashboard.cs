@@ -14,10 +14,32 @@ internal static class Dashboard
             Stable = prefs.Mode != "missions"
         };
 
+        Hex1bApp? app = null;
+        using var refresh = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        var refreshLoop = Task.Run(async () =>
+        {
+            try
+            {
+                while (await refresh.WaitForNextTickAsync())
+                    app?.Invalidate();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        });
+
         await using var terminal = Hex1bTerminal.CreateBuilder()
-            .WithHex1bApp(ctx => Build(ctx, store, state))
+            .WithHex1bApp(
+                _ => { },
+                captured =>
+                {
+                    app = captured;
+                    return ctx => Build(ctx, store, state);
+                })
             .Build();
         await terminal.RunAsync();
+        refresh.Dispose();
+        try { await refreshLoop; } catch { }
         store.WriteUi(new UiPrefs
         {
             View = state.Cards ? "cards" : "list",

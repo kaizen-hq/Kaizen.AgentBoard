@@ -42,19 +42,19 @@ internal static class McpHost
 [McpServerToolType]
 internal sealed class BoardTools
 {
-    [McpServerTool, Description("Name the assignment for this session.")]
+    [McpServerTool(Name = "check_in"), Description("Name the assignment for this session.")]
     public static string CheckIn(string task, string? name = null, string? project = null)
         => Write("check_in", new BoardEventData { Task = task, Name = name, Project = project, Client = "mcp" });
 
-    [McpServerTool, Description("Report a milestone. Pass resolvedRequestId to resolve a question.")]
+    [McpServerTool(Name = "update_status"), Description("Report a milestone. Pass resolvedRequestId to resolve a question.")]
     public static string UpdateStatus(string message, string? resolvedRequestId = null)
         => Write("update_status", new BoardEventData { Message = message, ResolvedRequestId = resolvedRequestId });
 
-    [McpServerTool, Description("Report nonnegative progress and an optional total.")]
+    [McpServerTool(Name = "set_progress"), Description("Report nonnegative progress and an optional total.")]
     public static string SetProgress(double current, double? total = null, string? units = null)
         => Write("set_progress", new BoardEventData { Current = current, Total = total, Units = units });
 
-    [McpServerTool, Description("Record a question. Returns immediately with a request ID.")]
+    [McpServerTool(Name = "request_attention"), Description("Record a question. Returns immediately with a request ID.")]
     public static string RequestAttention(string question, bool blocking = true, string? recommendation = null)
         => Write("request_attention", new BoardEventData
         {
@@ -63,11 +63,11 @@ internal sealed class BoardTools
             Recommendation = recommendation
         });
 
-    [McpServerTool, Description("Report success or failure with a summary.")]
+    [McpServerTool(Name = "complete"), Description("Report success or failure with a summary.")]
     public static string Complete(bool ok, string summary)
         => Write("complete", new BoardEventData { Ok = ok, Summary = summary });
 
-    [McpServerTool, Description("Close the session.")]
+    [McpServerTool(Name = "check_out"), Description("Close the session.")]
     public static string CheckOut()
         => Write("check_out", new BoardEventData());
 
