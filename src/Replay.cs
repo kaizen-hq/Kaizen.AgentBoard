@@ -224,8 +224,18 @@ internal static class Replay
                 break;
             case "subagent.stopped":
                 session.Permissions.Clear();
-                MarkReady(session, ev.At);
                 ClearToolMessage(session);
+                if (IsSubagent(session))
+                {
+                    // A finished subagent has nothing to review; its parent card carries the result.
+                    session.Closed = true;
+                    session.Working = false;
+                    session.Completed = false;
+                }
+                else
+                {
+                    MarkReady(session, ev.At);
+                }
                 break;
             case "destination.registered":
                 break;
@@ -370,6 +380,10 @@ internal static class Replay
         session.Completed = false;
         session.Failed = false;
     }
+
+    static bool IsSubagent(SessionState session) =>
+        !string.IsNullOrWhiteSpace(session.ParentSessionId)
+        && !string.Equals(session.ParentSessionId, session.SessionId, StringComparison.Ordinal);
 
     static void MarkReady(SessionState session, DateTimeOffset at)
     {

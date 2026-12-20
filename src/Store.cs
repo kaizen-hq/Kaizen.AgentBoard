@@ -269,6 +269,15 @@ internal sealed class BoardStore
                 next[session.SessionId] = slot;
         }
 
+        // A session with no stored events at all (store wiped, files removed by hand) keeps its slot,
+        // so the user's placement survives until the session ends or `board prune` removes it.
+        var known = sessions.Select(s => s.SessionId).ToHashSet(StringComparer.Ordinal);
+        foreach (var (sessionId, slot) in slots.Slots.OrderBy(pair => pair.Value))
+        {
+            if (!known.Contains(sessionId) && slot is >= 1 and <= SlotCount && claimed.Add(slot))
+                next[sessionId] = slot;
+        }
+
         foreach (var session in live
             .OrderBy(s => slots.Slots.TryGetValue(s.SessionId, out var slot) ? slot : int.MaxValue)
             .ThenBy(s => s.SessionId, StringComparer.Ordinal))

@@ -409,8 +409,46 @@ public class CliTests
         Emit(home, """{"sessionId":"sub","eventId":"s3","kind":"permission.pending","data":{"client":"codex","toolName":"Bash"}}""");
         Assert.Equal("approval", StateOf(home, "sub"));
         Emit(home, """{"sessionId":"sub","eventId":"s4","kind":"subagent.stopped","data":{"client":"codex","parentSessionId":"parent","agentId":"sub"}}""");
-        Assert.Equal("review", StateOf(home, "sub"));
+        Assert.Throws<InvalidOperationException>(() => StateOf(home, "sub"));
         Assert.Equal("working", StateOf(home, "parent"));
+    }
+
+    [Fact]
+    public void A_stopped_subagent_takes_no_card_and_frees_no_parent_slot()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"parent","eventId":"p1","kind":"turn.started","data":{"client":"claude","turnId":"t1"}}""");
+        Emit(home, """{"sessionId":"a26721c7ef0033668","eventId":"s1","kind":"subagent.stopped","data":{"client":"claude","parentSessionId":"parent","agentId":"a26721c7ef0033668"}}""");
+        var json = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var ids = doc.RootElement.GetProperty("sessions").EnumerateArray().Select(s => s.GetProperty("sessionId").GetString()).ToList();
+        Assert.Equal(["parent"], ids);
+        Assert.Equal("working", StateOf(home, "parent"));
+    }
+
+    [Fact]
+    public void A_placed_slot_survives_while_the_store_has_no_events_for_it()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"grok","eventId":"g1","kind":"check_in","data":{"task":"t","name":"Grok Diesel","client":"grok"}}""");
+        Emit(home, """{"sessionId":"codex","eventId":"c1","kind":"check_in","data":{"task":"t","client":"codex"}}""");
+        Run("defrag", home.BoardHome);
+        var slots = File.ReadAllText(Path.Combine(home.BoardHome, "slots", "slots.json"));
+        File.WriteAllText(Path.Combine(home.BoardHome, "slots", "slots.json"), slots.Replace("\"grok\": 1", "\"grok\": 5").Replace("\"codex\": 2", "\"codex\": 2"));
+
+        // Wipe the events, as after a store reset, and let a replay run with no Grok events.
+        foreach (var file in Directory.GetFiles(Path.Combine(home.BoardHome, "events")))
+            File.Delete(file);
+        Emit(home, """{"sessionId":"new","eventId":"n1","kind":"check_in","data":{"task":"t","client":"claude"}}""");
+        Run("list --json", home.BoardHome);
+
+        Emit(home, """{"sessionId":"grok","eventId":"g2","kind":"turn.started","data":{"client":"grok","turnId":"t2"}}""");
+        var json = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var bySession = doc.RootElement.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("sessionId").GetString()!, s => s.GetProperty("slot").GetInt32());
+        Assert.Equal(5, bySession["grok"]);
+        Assert.Equal(1, bySession["new"]);
     }
 
     [Fact]
