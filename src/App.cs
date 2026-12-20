@@ -12,6 +12,7 @@ internal static class BoardApp
             return args[0] switch
             {
                 "-h" or "--help" or "help" => Help(),
+                "-v" or "--version" or "version" => Version(),
                 "--columns" => await ColumnsAsync(args.Skip(1).ToArray()),
                 "emit" => await EmitAsync(),
                 "list" => List(args.Skip(1).ToArray()),
@@ -76,13 +77,14 @@ internal static class BoardApp
 
     static int Help()
     {
-        Console.WriteLine("""
-            Agent Board — monitor local agents from one terminal
+        Console.WriteLine($"""
+            Agent Board {BoardVersion.Value} — monitor local agents from one terminal
 
             Usage:
               board                         Open the live dashboard
               board --columns <n>           Open it with n card columns: 0 (auto), 1, 2, 3, 4, 6, 12
               board --help                  Show this help
+              board --version               Show the version
               board emit                    Read one JSON event from stdin
               board list [--json] [--all]   Print live sessions, or every stored session
               board run -- <command> [args] Launch a child with BOARD_SESSION_ID
@@ -97,6 +99,12 @@ internal static class BoardApp
               BOARD_HOME         Absolute path to an isolated store
               BOARD_SESSION_ID   Default session for emit and MCP
             """);
+        return 0;
+    }
+
+    static int Version()
+    {
+        Console.WriteLine(BoardVersion.Value);
         return 0;
     }
 

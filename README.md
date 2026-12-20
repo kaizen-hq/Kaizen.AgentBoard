@@ -1,11 +1,34 @@
 # Agent Board
 
-Version 0.6.0
+Version 0.6.1
 
 Agent Board lets one person dedicate a terminal to monitoring multiple
 agents on the same computer.
 
 This project uses the MIT license. See [LICENSE](LICENSE).
+
+## Install a Mac release
+
+The first release is for macOS on Apple silicon.
+
+1. Download `board-0.6.1-osx-arm64.zip` and `SHA256SUMS` from the GitHub release.
+2. Check the zip: `shasum -a 256 -c SHA256SUMS`.
+3. Unzip it. Keep every file from the zip in the same folder.
+4. Put that folder on `PATH`, or call `board` by its full path.
+5. Run `board --version`. It prints `0.6.1`.
+6. Preview client setup, then apply it:
+
+```sh
+board setup grok
+board setup grok --apply
+```
+
+Use `claude` or `codex` in place of `grok` for those clients. Setup writes
+the absolute path of this `board` executable. See [setup](docs/setup.md).
+
+The zip includes the Hex1b library and the Homebrew libraries that this
+build links. macOS may block an unsigned download. If it does, allow
+`board` in Privacy & Security.
 
 ## Version
 
@@ -13,8 +36,8 @@ The version is in [VERSION](VERSION). It stays below 1.0.0 until the
 operator asks for 1.0.0.
 
 The first version came from the commit count on `main`. At 60 commits the
-version is 0.6.0. The minor number is the commit count divided by 10. The
-patch number is the remainder.
+version was 0.6.0. The minor number is the commit count divided by 10. The
+patch number is the remainder. The current version is 0.6.1.
 
 When you change the product, bump the version in the same change:
 

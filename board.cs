@@ -26,5 +26,6 @@
 #:include src/Splash.cs
 #:include src/Store.cs
 #:include src/TerminalCell.cs
+#:include src/Version.cs
 
 return await BoardApp.RunAsync(args);

@@ -13,7 +13,16 @@ public class CliTests
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("board emit", result.Stdout);
         Assert.Contains("board mcp", result.Stdout);
+        Assert.Contains("board --version", result.Stdout);
         Assert.DoesNotContain("board discover", result.Stdout);
+    }
+
+    [Fact]
+    public void Version_prints_the_current_version()
+    {
+        var result = Run("--version");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("0.6.1", result.Stdout.Trim());
     }
 
     [Fact]
