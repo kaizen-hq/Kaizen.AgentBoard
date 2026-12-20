@@ -157,7 +157,17 @@ public class CliTests
         var text = File.ReadAllText(config);
         Assert.Contains("other-server", text);
         Assert.Contains("board", text);
-        Assert.True(File.Exists(Path.Combine(home.Home, ".grok", "hooks", "board.json")));
+        var hooksPath = Path.Combine(home.Home, ".grok", "hooks", "board.json");
+        Assert.True(File.Exists(hooksPath));
+
+        File.WriteAllText(hooksPath, File.ReadAllText(hooksPath).Replace(" hook grok", " hook grok").Replace("hook grok", "hook grok"));
+        var rewritten = File.ReadAllText(hooksPath);
+        rewritten = System.Text.RegularExpressions.Regex.Replace(rewritten, @"[^""]+ hook grok", "/tmp/old-board hook grok");
+        File.WriteAllText(hooksPath, rewritten);
+        Assert.Equal(0, Run("setup grok --apply", home.BoardHome, home: home.Home).ExitCode);
+        var updated = File.ReadAllText(hooksPath);
+        Assert.DoesNotContain("/tmp/old-board hook grok", updated);
+        Assert.Equal(12, Count(updated, "hook grok"));
     }
 
     [Fact]

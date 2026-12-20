@@ -49,7 +49,7 @@ internal static class Setup
         var hooks = root["hooks"] as JsonObject ?? new JsonObject();
         root["hooks"] = hooks;
         foreach (var eventName in HookEvents)
-            AddHook(hooks, eventName, $"{exe} hook claude");
+            AddHook(hooks, eventName, $"{exe} hook claude", "claude");
 
         var mcp = root["mcpServers"] as JsonObject ?? new JsonObject();
         root["mcpServers"] = mcp;
@@ -82,7 +82,7 @@ internal static class Setup
         var hooks = hookRoot["hooks"] as JsonObject ?? new JsonObject();
         hookRoot["hooks"] = hooks;
         foreach (var eventName in HookEvents)
-            AddHook(hooks, eventName, $"{exe} hook grok");
+            AddHook(hooks, eventName, $"{exe} hook grok", "grok");
         BoardStore.EnsureDir(Path.GetDirectoryName(hooksPath)!);
         BoardStore.WriteAtomic(hooksPath, hookRoot.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 
@@ -109,7 +109,7 @@ internal static class Setup
         var hooks = hookRoot["hooks"] as JsonObject ?? new JsonObject();
         hookRoot["hooks"] = hooks;
         foreach (var eventName in HookEvents)
-            AddHook(hooks, eventName, $"{exe} hook codex");
+            AddHook(hooks, eventName, $"{exe} hook codex", "codex");
         BoardStore.EnsureDir(Path.GetDirectoryName(hooksPath)!);
         BoardStore.WriteAtomic(hooksPath, hookRoot.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         UpsertTomlMcp(configPath, exe);
@@ -124,18 +124,25 @@ internal static class Setup
         "Notification", "SubagentStart", "SubagentStop"
     ];
 
-    static void AddHook(JsonObject hooks, string eventName, string command)
+    static void AddHook(JsonObject hooks, string eventName, string command, string client)
     {
         var groups = hooks[eventName] as JsonArray ?? new JsonArray();
         hooks[eventName] = groups;
+        var suffix = " hook " + client;
         foreach (var group in groups.OfType<JsonObject>())
         {
             if (group["hooks"] is not JsonArray inner)
                 continue;
             foreach (var hook in inner.OfType<JsonObject>())
             {
-                if (hook["command"]?.GetValue<string>() == command)
+                var existing = hook["command"]?.GetValue<string>();
+                if (existing == command)
                     return;
+                if (existing is not null && existing.EndsWith(suffix, StringComparison.Ordinal))
+                {
+                    hook["command"] = command;
+                    return;
+                }
             }
         }
 
