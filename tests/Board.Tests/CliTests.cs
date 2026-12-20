@@ -54,13 +54,22 @@ public class CliTests
         Assert.Contains("GROK DIESEL ....", roster.Stdout);
         Assert.Contains("JOHN RAM ....", roster.Stdout);
 
-        var handoff = Frame(7000);
-        Assert.Contains("AGENT BOARD", handoff.Stdout);
+        // The roster turns into cards where the list was, under the self test.
+        var morph = Frame(7000);
+        Assert.Contains("SELF TEST", morph.Stdout);
+        Assert.Contains("Grok Diesel", morph.Stdout);
+        Assert.Contains("AGENT BOARD", morph.Stdout);
+        Assert.DoesNotContain("GROK DIESEL ....", morph.Stdout);
+
+        // Then the splash scrolls up until the header is at the top, which is the normal board.
+        var handoff = Frame(12000);
         Assert.Contains("Grok Diesel", handoff.Stdout);
         Assert.Contains("John Ram", handoff.Stdout);
         Assert.Contains("· EMPTY", handoff.Stdout);
+        Assert.Contains("[?] help", handoff.Stdout);
         Assert.DoesNotContain("SELF TEST", handoff.Stdout);
         Assert.DoesNotContain("K·", handoff.Stdout);
+        Assert.StartsWith(" AGENT BOARD", handoff.Stdout.TrimStart('\r', '\n'));
 
         var narrow = Frame(4000, "40");
         Assert.Contains("AGENT BOARD", narrow.Stdout);

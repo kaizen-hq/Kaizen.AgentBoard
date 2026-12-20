@@ -84,7 +84,7 @@ internal static partial class Dashboard
             using var frame = auto.CreateSnapshot();
             var frameText = frame.GetScreenText();
             await auto.KeyAsync(Hex1bKey.Spacebar);
-            await auto.WaitUntilTextAsync("[?] help", TimeSpan.FromSeconds(3));
+            await WaitForSplashEnd(state);
             await auto.KeyAsync(Hex1bKey.Q);
             await run;
             return frameText;
@@ -93,7 +93,7 @@ internal static partial class Dashboard
         if (!state.SplashDone)
         {
             await auto.WaitUntilTextAsync("PRESS ANY KEY");
-            await auto.WaitUntilTextAsync("[?] help", TimeSpan.FromSeconds(12));
+            await WaitForSplashEnd(state, TimeSpan.FromSeconds(15));
         }
 
         await auto.WaitUntilTextAsync("AGENT BOARD");
@@ -149,6 +149,17 @@ internal static partial class Dashboard
         await auto.KeyAsync(Hex1bKey.Q);
         await run;
         return text;
+    }
+
+    // The footer shows during the splash scroll, so wait on the splash itself, not on screen text;
+    // a key sent while the splash runs only skips it.
+    static async Task WaitForSplashEnd(DashState state, TimeSpan? timeout = null)
+    {
+        var until = DateTimeOffset.UtcNow + (timeout ?? TimeSpan.FromSeconds(3));
+        while (!state.SplashDone && DateTimeOffset.UtcNow < until)
+            await Task.Delay(20);
+        state.Invalidate?.Invoke();
+        await Task.Delay(300);
     }
 
     static (int X, int Y)? FindText(string screen, string needle)

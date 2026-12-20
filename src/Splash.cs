@@ -18,7 +18,9 @@ internal static partial class Dashboard
     const int RosterHoldMs = 2500;
     const int CardStepMs = 350;
     const int EmptyDelayMs = 250;
-    const int HandoffHoldMs = 2500;
+    const int MorphHoldMs = 1200;
+    const int ScrollRowMs = 70;
+    const int ScrolledHoldMs = 300;
     const int ListHoldMs = 3000;
 
     static readonly string[] SelfTest =
@@ -63,8 +65,9 @@ internal static partial class Dashboard
         var handoff = SplashHandoff(state, agents);
         var rowsEndMs = RowsMs + Math.Max(1, agents.Count) * RowStepMs;
         var handoffMs = Math.Max(FoundMs, rowsEndMs) + RosterHoldMs;
+        var scrollMs = handoffMs + SlottedCount(agents) * CardStepMs + MorphHoldMs;
         var endMs = handoff
-            ? handoffMs + Math.Max(0, SlottedCount(agents) - 1) * CardStepMs + HandoffHoldMs
+            ? scrollMs + SplashTopRows(state, agents) * ScrollRowMs + ScrolledHoldMs
             : Math.Max(FoundMs, rowsEndMs) + ListHoldMs;
 
         if (state.SplashAtMs < 0 && ms >= endMs)
@@ -74,7 +77,7 @@ internal static partial class Dashboard
         }
 
         var screen = handoff && ms >= handoffMs
-            ? SplashBoard(ctx, live, agents, state, ms - handoffMs)
+            ? SplashBoard(ctx, live, agents, state, ms - handoffMs, (int)Math.Clamp((ms - scrollMs) / ScrollRowMs, 0, SplashTopRows(state, agents)))
             : SplashBoot(ctx, agents, state, ms);
         return screen.RedrawAfter(60).InputBindings(b => BindSplash(b, state));
     }
@@ -96,39 +99,7 @@ internal static partial class Dashboard
                 .Set(GlobalTheme.BackgroundColor, Hex1bColor.Black),
             ctx.VStack(v =>
             {
-                var children = new List<Hex1bWidget> { HelpLogo(v, state), v.Text("") };
-
-                // Type the title one letter at a time; a space costs one step like a letter.
-                const string plain = "AGENT BOARD";
-                var letters = Math.Clamp((int)Math.Floor((ms - TitleStartMs) / LetterMs) + 1, 0, plain.Length);
-                if (wide)
-                {
-                    var columns = TitleColumns(plain[..letters]);
-                    foreach (var row in BlockTitle)
-                        children.Add(Colored(v, "  " + row[..columns].PadRight(row.Length), Hex1bColor.White));
-                }
-                else
-                {
-                    children.Add(Colored(v, "  " + plain[..letters], Hex1bColor.White));
-                }
-
-                children.Add(v.Text(""));
-                for (var i = 0; i < SelfTest.Length; i++)
-                {
-                    var shown = ms >= SelfTestMs + i * SelfTestStepMs;
-                    children.Add(Colored(v, shown ? "  " + SelfTest[i] : "", Hex1bColor.Green));
-                }
-
-                children.Add(v.Text(""));
-                if (ms >= FoundMs)
-                {
-                    children.Add(Colored(v, agents.Count == 0
-                        ? "  NO AGENTS FOUND"
-                        : $"  FOUND {agents.Count} {(agents.Count == 1 ? "AGENT" : "AGENTS")}", Hex1bColor.Yellow));
-                    if (agents.Count == 0)
-                        children.Add(Colored(v, "  Connect a client: board setup grok", Hex1bColor.Gray));
-                }
-
+                var children = SplashTop(v, agents, state, ms).Select(t => t.Widget).ToList();
                 var fixedRows = children.Count + 3;
                 var room = Math.Max(1, (state.LayoutHeight > 0 ? state.LayoutHeight : 36) - fixedRows);
                 var visible = agents.Count > room ? room - 1 : agents.Count;
@@ -155,6 +126,54 @@ internal static partial class Dashboard
             }));
     }
 
+    // The part above the roster: logo, title, self test and the FOUND line, with the rows each one takes.
+    static List<(Hex1bWidget Widget, int Rows)> SplashTop<TParent>(WidgetContext<TParent> v, List<SessionState> agents, DashState state, double ms)
+        where TParent : Hex1bWidget
+    {
+        var wide = SplashWide(state);
+        var top = new List<(Hex1bWidget, int)> { (HelpLogo(v, state), 4), (v.Text(""), 1) };
+
+        // Type the title one letter at a time; a space costs one step like a letter.
+        const string plain = "AGENT BOARD";
+        var letters = Math.Clamp((int)Math.Floor((ms - TitleStartMs) / LetterMs) + 1, 0, plain.Length);
+        if (wide)
+        {
+            var columns = TitleColumns(plain[..letters]);
+            foreach (var row in BlockTitle)
+                top.Add((Colored(v, "  " + row[..columns].PadRight(row.Length), Hex1bColor.White), 1));
+        }
+        else
+        {
+            top.Add((Colored(v, "  " + plain[..letters], Hex1bColor.White), 1));
+        }
+
+        top.Add((v.Text(""), 1));
+        for (var i = 0; i < SelfTest.Length; i++)
+        {
+            var shown = ms >= SelfTestMs + i * SelfTestStepMs;
+            top.Add((Colored(v, shown ? "  " + SelfTest[i] : "", Hex1bColor.Green), 1));
+        }
+
+        top.Add((v.Text(""), 1));
+        if (ms >= FoundMs)
+        {
+            top.Add((Colored(v, agents.Count == 0
+                ? "  NO AGENTS FOUND"
+                : $"  FOUND {agents.Count} {(agents.Count == 1 ? "AGENT" : "AGENTS")}", Hex1bColor.Yellow), 1));
+            if (agents.Count == 0)
+                top.Add((Colored(v, "  Connect a client: board setup grok", Hex1bColor.Gray), 1));
+        }
+
+        return top;
+    }
+
+    static bool SplashWide(DashState state) =>
+        (state.LayoutWidth > 0 ? state.LayoutWidth : 110) >= BlockTitle[0].Length + 4;
+
+    // Rows above the board once the roster has turned into cards: logo 4, gap, title, gap, self test 3, gap, FOUND.
+    static int SplashTopRows(DashState state, List<SessionState> agents) =>
+        4 + 1 + (SplashWide(state) ? BlockTitle.Length : 1) + 1 + SelfTest.Length + 1 + (agents.Count == 0 ? 2 : 1);
+
     // Width in block columns of the first letters, with the one-column gap after each.
     static int TitleColumns(string typed) =>
         typed.Length == 0 ? 0 : Math.Min(BlockTitle[0].Length, typed.Sum(c => BlockFont[c][0].Length + 1));
@@ -171,30 +190,50 @@ internal static partial class Dashboard
         return $"  {slot,-4} {name} {new string('.', 24 - name.Length)} {client,-8} {label}";
     }
 
-    // The handoff: the header comes in and each agent snaps into its real card, in score order.
-    static Hex1bWidget SplashBoard(RootContext ctx, List<SessionState> live, List<SessionState> agents, DashState state, double ms)
+    // The handoff: each roster line turns into its card where the list was, in score order,
+    // then the whole splash scrolls up a row at a time until the header is at the top,
+    // which is exactly the normal board.
+    static Hex1bWidget SplashBoard(RootContext ctx, List<SessionState> live, List<SessionState> agents, DashState state, double ms, int scrolled)
     {
         var shown = 1 + (int)(ms / CardStepMs);
         var slotted = agents.Where(s => s.Slot is >= 1 and <= BoardStore.SlotCount).ToList();
         var need = live.Count(s => Replay.Section(s) == "Needs You");
         var working = live.Count(s => Replay.PrimaryLabel(s) == "WORKING");
         var ready = live.Count(s => Replay.PrimaryLabel(s) == "READY");
+        // From the first scrolled row, mark the slot the board will select, so the last frame is the board.
+        var selected = scrolled > 0 ? (state.SelectedSlot is >= 1 and <= BoardStore.SlotCount ? state.SelectedSlot : 1) : 0;
 
         return ctx.VStack(v =>
-        [
-            HeaderBar(v, need, working, ready, state),
-            v.VScrollPanel(v.WrapPanel(w => Enumerable.Range(1, BoardStore.SlotCount).Select(slot =>
+        {
+            var children = new List<Hex1bWidget>();
+            var dropped = 0;
+            foreach (var (widget, rows) in SplashTop(v, agents, state, 1_000_000))
+            {
+                if (dropped + rows <= scrolled)
+                {
+                    dropped += rows;
+                    continue;
+                }
+
+                children.Add(widget);
+            }
+
+            children.Add(HeaderBar(v, need, working, ready, state));
+            // A plain grid, not a scroll panel: the board's own scroll panel must not inherit the
+            // tiny height this one has while the splash still fills the screen.
+            children.Add(v.WrapPanel(w => Enumerable.Range(1, BoardStore.SlotCount).Select(slot =>
             {
                 var rank = slotted.FindIndex(s => s.Slot == slot);
                 Hex1bWidget card = rank >= 0 && rank < shown
-                    ? Card(w, slotted[rank], false)
+                    ? Card(w, slotted[rank], slot == selected)
                     : ms >= EmptyDelayMs && rank < 0
-                        ? EmptyCard(w, slot, false)
+                        ? EmptyCard(w, slot, slot == selected)
                         : w.Text("").FixedWidth(34).FixedHeight(6);
                 return w.Padding(0, 1, 0, 1, card);
-            }).ToArray())).FillHeight(),
-            Colored(v, "  PRESS ANY KEY", Hex1bColor.Yellow)
-        ]);
+            }).ToArray()).FillHeight());
+            children.Add(scrolled > 0 ? Footer(v, state) : Colored(v, "  PRESS ANY KEY", Hex1bColor.Yellow));
+            return children.ToArray();
+        });
     }
 
     static Hex1bWidget Colored<TParent>(WidgetContext<TParent> ctx, string text, Hex1bColor color)
