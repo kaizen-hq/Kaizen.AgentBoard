@@ -80,6 +80,7 @@ internal static class Replay
             if (locations.Locations.TryGetValue(session.SessionId, out var location))
                 session.Destination = location;
             SessionNames.Apply(session);
+            SessionLiveness.Apply(session);
             view.Sessions.Add(session);
         }
 

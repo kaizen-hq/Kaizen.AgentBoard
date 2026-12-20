@@ -18,6 +18,7 @@
 - Claude SessionStart records an idle session
 - turn end and idle prompts leave a session idle
 - a late turn end does not stop the current turn
+- a missing Claude session file ends an orphaned Claude card
 - Claude and Grok setup preview writes nothing
 - applying setup twice keeps existing handlers and MCP servers
 
@@ -26,6 +27,7 @@
 - `board --help` on the Native AOT `osx-arm64` publish
 - MCP `initialize`, `tools/list`, `check_in`, and `request_attention`
 - `board discover` found four Ghostty splits, including Claude Code and Grok
+- After the dead-card fix, `board list` showed orphan Claude slot 5 as ended, and idle Claude/Codex sessions as idle
 - Hex1b native library `libhex1binterop.dylib` sits beside the published
   executable
 

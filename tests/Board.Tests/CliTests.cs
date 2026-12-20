@@ -137,6 +137,26 @@ public class CliTests
     }
 
     [Fact]
+    public void Missing_claude_session_is_ended_after_the_grace_period()
+    {
+        using var home = new TempHome();
+        var sessions = Path.Combine(home.Home, ".claude", "sessions");
+        Directory.CreateDirectory(sessions);
+        File.WriteAllText(Path.Combine(sessions, "1.json"),
+            "{\"pid\":" + Environment.ProcessId + ",\"sessionId\":\"live-claude\"}");
+
+        Emit(home, """{"sessionId":"live-claude","eventId":"1","at":"2026-12-19T18:00:00Z","kind":"session.started","data":{"client":"claude"}}""");
+        Emit(home, """{"sessionId":"dead-claude","eventId":"2","at":"2026-12-19T18:00:00Z","kind":"session.started","data":{"client":"claude"}}""");
+
+        var json = Run("list --json", home.BoardHome, home: home.Home);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var states = doc.RootElement.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("sessionId").GetString()!, s => s.GetProperty("state").GetString());
+        Assert.Equal("idle", states["live-claude"]);
+        Assert.Equal("ended", states["dead-claude"]);
+    }
+
+    [Fact]
     public void Setup_preview_writes_nothing_and_apply_is_idempotent()
     {
         using var home = new TempHome();

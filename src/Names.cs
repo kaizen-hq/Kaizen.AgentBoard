@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 internal static class SessionNames
@@ -113,11 +114,94 @@ internal static class SessionNames
         return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     }
 
-    static string Home()
+    internal static string Home()
     {
         var home = Environment.GetEnvironmentVariable("HOME");
         return string.IsNullOrWhiteSpace(home)
             ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
             : home;
+    }
+}
+
+internal static class SessionLiveness
+{
+    static readonly TimeSpan Grace = TimeSpan.FromSeconds(30);
+
+    public static void Apply(SessionState session)
+    {
+        if (session.Closed)
+            return;
+        if (!string.Equals(session.Client, "claude", StringComparison.Ordinal))
+            return;
+
+        var live = LiveClaudeSessions();
+        if (live is null)
+            return;
+        if (live.Contains(session.SessionId))
+            return;
+        if (DateTimeOffset.UtcNow - session.LastReport < Grace)
+            return;
+
+        session.Closed = true;
+        session.Working = false;
+        session.Permissions.Clear();
+    }
+
+    static HashSet<string>? LiveClaudeSessions()
+    {
+        var dir = Path.Combine(SessionNames.Home(), ".claude", "sessions");
+        if (!Directory.Exists(dir))
+            return null;
+
+        var live = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in Directory.EnumerateFiles(dir, "*.json"))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(file));
+                var root = doc.RootElement;
+                var id = Str(root, "sessionId") ?? Str(root, "session_id");
+                if (string.IsNullOrWhiteSpace(id))
+                    continue;
+                if (TryPid(root, out var pid) && !PidAlive(pid))
+                    continue;
+                live.Add(id);
+            }
+            catch
+            {
+            }
+        }
+
+        return live;
+    }
+
+    static bool TryPid(JsonElement root, out int pid)
+    {
+        pid = 0;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("pid", out var value))
+            return false;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out pid))
+            return pid > 0;
+        return value.ValueKind == JsonValueKind.String && int.TryParse(value.GetString(), out pid) && pid > 0;
+    }
+
+    static bool PidAlive(int pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    static string? Str(JsonElement root, string name)
+    {
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty(name, out var value))
+            return null;
+        return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     }
 }
