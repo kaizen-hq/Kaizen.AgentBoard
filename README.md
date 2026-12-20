@@ -5,6 +5,10 @@ Version 0.6.3
 Agent Board lets one person dedicate a terminal to monitoring multiple
 agents on the same computer.
 
+The product page is [kaizen.io/products](https://www.kaizen.io/products/).
+
+![Agent Board showing a 3×4 card grid](docs/board.png)
+
 This project uses the MIT license. See [LICENSE](LICENSE).
 
 ## Install a Mac release
