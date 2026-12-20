@@ -156,18 +156,6 @@ internal static class Dashboard
                 v.Text(Hint(state)).Ellipsis()
             };
 
-            if (state.Stable && need > 0)
-            {
-                var strip = string.Join("   ", live
-                    .Where(s => Replay.Section(s) == "Needs You")
-                    .OrderBy(AttentionRank)
-                    .ThenBy(s => s.Slot)
-                    .Select(s => $"{s.Slot} {Replay.PrimaryLabel(s)}"));
-                children.Add(v.ThemePanel(
-                    theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.Yellow),
-                    v.Text("NEEDS YOU  →  " + strip).Ellipsis()));
-            }
-
             if (state.Details)
                 children.Add(selected is null ? BuildEmptyDetails(v, state.SelectedSlot) : BuildDetails(v, selected));
             else if (state.Cards)

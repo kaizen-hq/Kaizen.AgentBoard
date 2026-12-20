@@ -16,7 +16,7 @@ public class CliTests
     }
 
     [Fact]
-    public void Dashboard_capture_shows_stable_cards_and_needs_you_strip()
+    public void Dashboard_capture_shows_stable_cards_and_card_state()
     {
         using var home = new TempHome();
         Emit(home, """{"sessionId":"a","eventId":"a1","kind":"check_in","data":{"task":"watch","name":"Grok Diesel","client":"grok"}}""");
@@ -26,7 +26,7 @@ public class CliTests
         var capture = Run("ui-capture", home.BoardHome);
         Assert.Equal(0, capture.ExitCode);
         Assert.Contains("AGENT BOARD", capture.Stdout);
-        Assert.Contains("NEEDS YOU", capture.Stdout);
+        Assert.DoesNotContain("NEEDS YOU  →", capture.Stdout);
         Assert.Contains("BLOCKED", capture.Stdout);
         Assert.Contains("Grok Diesel", capture.Stdout);
         Assert.Contains("WORKING", capture.Stdout);

@@ -14,7 +14,7 @@ Work in this repo is tracked as numbered plans. Numbers only go up.
 
 | Plan | Title | Status |
 | --- | --- | --- |
-| [plan-001](plan-001-dashboard-layout.md) | Dashboard layout | Partial |
+| [plan-001](plan-001-dashboard-layout.md) | Dashboard layout | Done |
 | [plan-002](plan-002-repo-and-executable.md) | Repo and executable skeleton | Done |
 | [plan-003](plan-003-reporting-protocol.md) | Reporting protocol v1 | Done |
 | [plan-004](plan-004-local-store.md) | Local store | Done |
@@ -43,7 +43,7 @@ current requirements work on this Mac.
 - No Aspire.
 - First verified target: macOS Apple silicon + Ghostty.
 - First dashboard launch: cards + stable.
-- Stable mode shows the Needs You strip for now.
+- Stable mode leaves each card in its slot. The card shows the state.
 
 ## Source
 

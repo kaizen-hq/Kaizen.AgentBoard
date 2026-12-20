@@ -1,6 +1,6 @@
 # Plan 001 — Dashboard layout
 
-**Status:** Partial  
+**Status:** Done  
 **Date:** December 19, 2026
 
 Agent Board opens as a live terminal dashboard. Two independent toggles
@@ -29,7 +29,7 @@ decision stays obvious. First launch is cards + stable.
 - The layout should be fun and may border on game-like.
 - The operator can toggle stable versus missions, and cards versus list.
 - First launch is cards + stable.
-- Stable mode shows the Needs You strip for now.
+- Stable mode leaves each card in its slot. The card itself shows the state.
 
 ## Two axes
 
@@ -75,12 +75,10 @@ The header keeps the live counts: need you, working, ready. Arrow keys
 move the selection across every live card. Digit keys select by slot.
 **J** jumps.
 
-**Decision:** in **stable** mode, show a Needs You strip under the header
-for now. It lists the slots that currently need a decision, in attention
-order. The strip is a pointer. The sessions themselves stay put.
+**Decision:** stable mode does not show a Needs You strip. Each card
+already shows its state, and the header keeps the need-you count.
 
-In **missions** mode, Needs You is the first section, so the strip stays
-off.
+In **missions** mode, Needs You is the first section.
 
 ## Toggles
 

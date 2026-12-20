@@ -28,7 +28,7 @@
 - agent_needs_input moves a working Claude session to approval
 - Claude and Grok setup preview writes nothing
 - applying setup twice keeps existing handlers and MCP servers
-- headless dashboard capture shows stable cards and the Needs You strip
+- headless dashboard capture shows stable cards and each card's state
 - idle and working cards keep the same height
 - jump declines a stale Ghostty destination
 

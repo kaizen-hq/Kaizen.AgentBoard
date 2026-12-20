@@ -14,7 +14,7 @@ Implement the live Hex1b dashboard. Layout follows
 - **M** toggles stable and missions
 - Cards in stable mode keep slot positions; state is color and text
 - List view uses mission-station lines
-- Stable mode shows the Needs You strip for now
+- Stable mode leaves each card in its slot; the card shows the state
 
 ## Behavior
 
