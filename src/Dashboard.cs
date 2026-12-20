@@ -439,7 +439,6 @@ internal static class Dashboard
         var current = visit.FindIndex(x => x.i == state.Selected);
         state.Selected = visit[(current + 1) % visit.Count].i;
         state.SelectedSessionId = sessions[state.Selected].SessionId;
-        Navigation.JumpSession(sessions[state.Selected]);
     }
 
     static string Age(SessionState session)
