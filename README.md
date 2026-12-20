@@ -8,9 +8,9 @@ agents on the same computer.
 Requires .NET SDK 11.0.101.
 
 ```sh
-dotnet build Board.slnx
+dotnet build board.cs
 export LIBRARY_PATH="/opt/homebrew/opt/openssl@3/lib:/opt/homebrew/lib"
-dotnet publish src/Board.csproj -c Release -r osx-arm64 --self-contained -o artifacts/osx-arm64
+dotnet publish board.cs -o artifacts/osx-arm64
 ```
 
 Keep `libhex1binterop.dylib` beside the published `board` executable for
@@ -19,11 +19,9 @@ interactive use. See [verification](docs/verification.md).
 ## Run
 
 ```sh
-board
+dotnet board.cs -- --help
+./board.cs --help
 board --help
-board emit < event.json
-board list
-board list --json
 ```
 
 Set `BOARD_HOME` to an absolute path to isolate the local store.

@@ -4,16 +4,15 @@
 **Date:** December 19, 2026  
 **Depends on:** none
 
-Stand up a .NET 11 Native AOT project that publishes a `board` executable.
-This plan creates the empty command surface. Later plans fill in behavior.
+Stand up a file-based .NET 11 Native AOT app that publishes a `board`
+executable. This plan creates the empty command surface. Later plans fill
+in behavior.
 
 ## Decisions
 
 - Reconstruct from `requirements.md` only. The original `da9a474` source
   and the missing docs are not required.
-- Use a normal SDK project. The requirements described a file-based
-  `board.cs`; this rebuild has enough files that a project is the better
-  shape. The published command stays `board`.
+- File-based `board.cs`, with `#:include` for the other source files.
 - No Aspire. Board is a standalone local binary.
 - First verified target: macOS Apple silicon + Ghostty.
 
@@ -32,9 +31,7 @@ This plan creates the empty command surface. Later plans fill in behavior.
 ## Shape
 
 ```
-Board.slnx
-src/Board.csproj
-src/Program.cs
+board.cs
 src/
 docs/
 requirements.md
@@ -42,7 +39,10 @@ plans/
 tests/
 ```
 
-Pin:
+`board.cs` is the file-based application. Other `.cs` files live in `src/`
+and are pulled in with `#:include`. Tests stay in a separate test project.
+
+Pin in `board.cs`:
 
 - Target framework `net11.0`
 - Native AOT publish
@@ -71,6 +71,6 @@ Unknown commands exit nonzero with a diagnostic.
 
 ## Done when
 
-- `dotnet publish` produces a native `board` for `osx-arm64`
+- Publishing `board.cs` produces a native `board` for `osx-arm64`
 - `board --help` prints the command list
 - The Hex1b native library can sit beside the executable for later TUI work

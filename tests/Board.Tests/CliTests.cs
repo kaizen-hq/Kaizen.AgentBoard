@@ -171,16 +171,20 @@ public class CliTests
 
     static CliResult Run(string args, string? boardHome = null, string? stdin = null, string? home = null)
     {
-        var exe = BoardExe();
         var psi = new ProcessStartInfo
         {
-            FileName = exe,
-            Arguments = args,
+            FileName = "dotnet",
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false
         };
+        psi.ArgumentList.Add("run");
+        psi.ArgumentList.Add("--file");
+        psi.ArgumentList.Add(BoardFile());
+        psi.ArgumentList.Add("--");
+        foreach (var part in SplitArgs(args))
+            psi.ArgumentList.Add(part);
         if (boardHome is not null)
             psi.Environment["BOARD_HOME"] = boardHome;
         if (home is not null)
@@ -196,16 +200,47 @@ public class CliTests
         return new CliResult(process.ExitCode, stdout, stderr);
     }
 
-    static string BoardExe()
+    static string BoardFile()
     {
-        var dir = AppContext.BaseDirectory;
-        var candidate = Path.GetFullPath(Path.Combine(dir, "..", "..", "..", "..", "..", "src", "bin", "Debug", "net11.0", "board"));
-        if (File.Exists(candidate))
-            return candidate;
-        var published = Path.GetFullPath(Path.Combine(dir, "board"));
-        if (File.Exists(published))
-            return published;
-        throw new FileNotFoundException("board executable not found", candidate);
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, "board.cs");
+            if (File.Exists(candidate))
+                return candidate;
+            dir = dir.Parent;
+        }
+
+        throw new FileNotFoundException("board.cs not found");
+    }
+
+    static IEnumerable<string> SplitArgs(string args)
+    {
+        var current = new System.Text.StringBuilder();
+        var quoted = false;
+        foreach (var c in args)
+        {
+            if (c == '"')
+            {
+                quoted = !quoted;
+                continue;
+            }
+
+            if (!quoted && char.IsWhiteSpace(c))
+            {
+                if (current.Length > 0)
+                {
+                    yield return current.ToString();
+                    current.Clear();
+                }
+                continue;
+            }
+
+            current.Append(c);
+        }
+
+        if (current.Length > 0)
+            yield return current.ToString();
     }
 
     static int Count(string text, string value)

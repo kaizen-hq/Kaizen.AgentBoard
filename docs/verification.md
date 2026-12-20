@@ -6,7 +6,7 @@
 
 ## Automated
 
-`dotnet test Board.slnx` covers:
+`dotnet test tests/Board.Tests/Board.Tests.csproj` covers:
 
 - two sessions with the same name and folder keep stable slots
 - only the requester needs attention
@@ -42,5 +42,5 @@ Native AOT publish on this Mac needed Homebrew OpenSSL on the linker path:
 
 ```sh
 export LIBRARY_PATH="/opt/homebrew/opt/openssl@3/lib:/opt/homebrew/lib"
-dotnet publish src/Board.csproj -c Release -r osx-arm64 --self-contained -o artifacts/osx-arm64
+dotnet publish board.cs -o artifacts/osx-arm64
 ```
