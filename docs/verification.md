@@ -26,7 +26,7 @@
 - later tool activity reopens a session after MCP complete
 - MCP check_out does not hide a live hook session
 - agent_needs_input moves a working Claude session to approval
-- Claude and Grok setup preview writes nothing
+- Claude, Grok, and Codex setup preview writes nothing
 - applying setup twice keeps existing handlers and MCP servers
 - headless dashboard capture shows stable cards and each card's state
 - a headless click selects the displayed empty slot, and Enter still opens Details
@@ -36,7 +36,10 @@
 ## Live on this Mac
 
 - `board --help` on the Native AOT `osx-arm64` publish
-- MCP `initialize`, `tools/list`, `check_in`, and `request_attention`
+- MCP `initialize`, `tools/list`, `check_in`, `request_attention`, and `complete`
+- A scripted MCP `complete` left a blocked session BLOCKED, then marked an unblocked session `review` with outcome success
+- `--session` kept the same MCP slot across a server restart, and disconnecting the server left the session open
+- Codex setup preview and two applies against the real `~/.codex` profile kept 12 Board hooks, the existing `node_repl` MCP server, and hook trust hashes
 - Ghostty discovery found four splits, including Claude Code and Grok, through the pane picker path
 - After the dead-card fix, `board list` showed orphan Claude slot 5 as ended, and idle Claude/Codex sessions as idle
 - After hiding ended cards, live `board list` omitted slots 4, 5, and 8
@@ -48,10 +51,10 @@
 
 ## Not verified here
 
-- Interactive dashboard keyboard use in a dedicated Board terminal
+- Interactive dashboard keyboard and click-to-jump in a dedicated Board terminal
 - Linux and Windows publishes
 - cmux
-- Codex setup apply against the real `~/.codex` profile
+- Two live Ghostty panes whose titles both match one session
 
 Ghostty scripting needs macOS Automation permission the first time Board
 talks to Ghostty.

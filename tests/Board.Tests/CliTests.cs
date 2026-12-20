@@ -483,6 +483,43 @@ public class CliTests
     }
 
     [Fact]
+    public void Codex_setup_preview_and_apply_preserve_existing_mcp()
+    {
+        using var home = new TempHome();
+        var hooks = Path.Combine(home.Home, ".codex", "hooks.json");
+        var config = Path.Combine(home.Home, ".codex", "config.toml");
+        Directory.CreateDirectory(Path.GetDirectoryName(hooks)!);
+        File.WriteAllText(hooks, """
+            {
+              "hooks": {
+                "SessionStart": [
+                  { "hooks": [ { "type": "command", "command": "echo keep-me" } ] }
+                ]
+              }
+            }
+            """);
+        File.WriteAllText(config, """
+            [mcp_servers.other]
+            command = "other-server"
+            """);
+
+        var preview = Run("setup codex", home.BoardHome, home: home.Home);
+        Assert.Equal(0, preview.ExitCode);
+        Assert.Contains("Preview only", preview.Stdout);
+        Assert.DoesNotContain("hook codex", File.ReadAllText(hooks));
+        Assert.DoesNotContain("mcp_servers.board", File.ReadAllText(config));
+
+        Assert.Equal(0, Run("setup codex --apply", home.BoardHome, home: home.Home).ExitCode);
+        Assert.Equal(0, Run("setup codex --apply", home.BoardHome, home: home.Home).ExitCode);
+        var hookText = File.ReadAllText(hooks);
+        var configText = File.ReadAllText(config);
+        Assert.Contains("keep-me", hookText);
+        Assert.Contains("other-server", configText);
+        Assert.Contains("board", configText);
+        Assert.Equal(12, Count(hookText, "hook codex"));
+    }
+
+    [Fact]
     public void Grok_setup_apply_creates_mcp_servers_when_missing()
     {
         using var home = new TempHome();

@@ -1,6 +1,6 @@
 # Plan 011 — Client setup
 
-**Status:** Partial  
+**Status:** Done  
 **Date:** December 19, 2026  
 **Depends on:** plan-007, plan-008
 
