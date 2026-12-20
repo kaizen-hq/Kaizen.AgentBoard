@@ -206,23 +206,29 @@ internal static class Dashboard
                 .Set(SpinnerTheme.ForegroundColor, color),
             ctx.Border(card =>
             {
-                var lines = new List<Hex1bWidget>
-                {
-                    card.Text($"{session.Client ?? "agent"}  ·  {Age(session)}").Ellipsis(),
-                    card.Text(Replay.DisplayName(session)).Ellipsis()
-                };
                 var summary = Replay.SummaryLine(session);
-                if (!string.Equals(summary, Replay.DisplayName(session), StringComparison.Ordinal))
-                    lines.Add(card.Text(summary).Ellipsis());
+                var summaryLine = string.Equals(summary, Replay.DisplayName(session), StringComparison.Ordinal)
+                    ? ""
+                    : summary;
+                Hex1bWidget meter;
                 if (session.ProgressCurrent is not null && session.ProgressTotal is not null)
-                    lines.Add(card.Progress(session.ProgressCurrent.Value, 0, session.ProgressTotal.Value));
+                    meter = card.Progress(session.ProgressCurrent.Value, 0, session.ProgressTotal.Value);
                 else if (session.ProgressCurrent is not null)
-                    lines.Add(card.Text(Progress(session)));
+                    meter = card.Text(Progress(session));
                 else if (label == "WORKING")
-                    lines.Add(card.HStack(h => [h.Spinner(), h.Text(" working")]));
-                return lines.ToArray();
-            }).Title(title).FixedWidth(34)
-        ).FixedWidth(34);
+                    meter = card.HStack(h => [h.Spinner(), h.Text(" working")]);
+                else
+                    meter = card.Text("");
+
+                return
+                [
+                    card.Text($"{session.Client ?? "agent"}  ·  {Age(session)}").Ellipsis(),
+                    card.Text(Replay.DisplayName(session)).Ellipsis(),
+                    card.Text(summaryLine).Ellipsis(),
+                    meter
+                ];
+            }).Title(title).FixedWidth(34).FixedHeight(6)
+        ).FixedWidth(34).FixedHeight(6);
     }
 
     static Hex1bWidget BuildList(WidgetContext<VStackWidget> ctx, List<SessionState> sessions, SessionState selected, bool stable)

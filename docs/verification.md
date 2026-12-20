@@ -28,6 +28,7 @@
 - Claude and Grok setup preview writes nothing
 - applying setup twice keeps existing handlers and MCP servers
 - headless dashboard capture shows stable cards and the Needs You strip
+- idle and working cards keep the same height
 
 ## Live on this Mac
 
