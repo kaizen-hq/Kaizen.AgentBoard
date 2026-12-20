@@ -243,6 +243,24 @@ public class CliTests
     }
 
     [Fact]
+    public void Ended_slot_is_reused_by_the_next_session()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"keep","eventId":"k1","kind":"check_in","data":{"task":"stay"}}""");
+        Emit(home, """{"sessionId":"gone","eventId":"g1","kind":"check_in","data":{"task":"leave"}}""");
+        Emit(home, """{"sessionId":"gone","eventId":"g2","kind":"session.ended","data":{}}""");
+        Emit(home, """{"sessionId":"next","eventId":"n1","kind":"check_in","data":{"task":"arrive"}}""");
+
+        var live = Run("list --json", home.BoardHome);
+        using var liveDoc = JsonDocument.Parse(live.Stdout);
+        var slots = liveDoc.RootElement.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("sessionId").GetString()!, s => s.GetProperty("slot").GetInt32());
+        Assert.Equal(1, slots["keep"]);
+        Assert.Equal(2, slots["next"]);
+        Assert.False(slots.ContainsKey("gone"));
+    }
+
+    [Fact]
     public void Grok_hook_receipt_binds_mcp_report_to_the_calling_session()
     {
         using var home = new TempHome();

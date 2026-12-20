@@ -72,8 +72,8 @@ A script can report the same facts through `emit`.
 
 - Use an opaque session ID for identity. Never combine reporting sessions
   based on a shared project, label, terminal title or MCP connection.
-  Assign a stable positive slot number and preserve it through reordering,
-  reconnection and Board restarts.
+  Assign a slot from 1 to 9 and keep that slot while the session stays
+  live, including across reordering, reconnection and Board restarts.
 - Match Codex per-call thread metadata, the Claude Code session ID and
   Grok Build session metadata to their respective hook identities. When
   Grok omits the identity, use the exact Board tool receipt from its hook
@@ -108,8 +108,11 @@ and **Other Sessions**. Within Needs You, sort blocked sessions first,
 then approvals, questions and failures. Break ties by slot. The
 command-line snapshots call the dashboard's READY state `review`.
 Ended sessions leave the live dashboard and `board list`. Their reports
-and slot numbers stay in the store. `board list --all` still shows them.
-If that session reports again, it returns in the same slot.
+stay in the store. `board list --all` still shows them. The board has
+nine slots. When a session ends, its slot becomes empty. A new session
+takes the lowest empty slot. If that same session reports again, it
+returns to its old slot when that slot is still empty, otherwise the
+lowest empty slot.
 
 ### When a question stops blocking work
 

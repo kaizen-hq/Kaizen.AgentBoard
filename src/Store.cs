@@ -136,13 +136,74 @@ internal sealed class BoardStore
 
     public int AssignSlot(string sessionId)
     {
+        var view = Replay.Build(this);
+        var session = view.Sessions.Find(s => s.SessionId == sessionId);
+        if (session is not null && !Replay.IsLive(session))
+            return 0;
+
         var slots = ReadSlots();
-        if (slots.Slots.TryGetValue(sessionId, out var existing))
+        if (slots.Slots.TryGetValue(sessionId, out var existing) && existing is >= 1 and <= 9)
             return existing;
-        var slot = slots.NextSlot++;
-        slots.Slots[sessionId] = slot;
+        return ReserveSlot(sessionId, slots);
+    }
+
+    public void ReconcileSlots(IReadOnlyList<SessionState> sessions)
+    {
+        var slots = ReadSlots();
+        var live = sessions.Where(Replay.IsLive).ToList();
+        var claimed = new HashSet<int>();
+        var next = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        foreach (var session in live
+            .OrderBy(s => slots.Slots.TryGetValue(s.SessionId, out var slot) ? slot : int.MaxValue)
+            .ThenBy(s => s.SessionId, StringComparer.Ordinal))
+        {
+            if (slots.Slots.TryGetValue(session.SessionId, out var slot) && slot is >= 1 and <= 9 && claimed.Add(slot))
+                next[session.SessionId] = slot;
+        }
+
+        foreach (var session in live
+            .OrderBy(s => slots.Slots.TryGetValue(s.SessionId, out var slot) ? slot : int.MaxValue)
+            .ThenBy(s => s.SessionId, StringComparer.Ordinal))
+        {
+            if (next.ContainsKey(session.SessionId))
+                continue;
+            var free = LowestFree(claimed);
+            if (free == 0)
+                continue;
+            claimed.Add(free);
+            next[session.SessionId] = free;
+        }
+
+        if (next.Count == slots.Slots.Count && next.All(pair => slots.Slots.TryGetValue(pair.Key, out var slot) && slot == pair.Value))
+            return;
+
+        slots.Slots = next;
+        slots.NextSlot = 1;
         WriteSlots(slots);
-        return slot;
+    }
+
+    int ReserveSlot(string sessionId, SlotFile slots)
+    {
+        var claimed = slots.Slots.Values.Where(slot => slot is >= 1 and <= 9).ToHashSet();
+        var free = LowestFree(claimed);
+        if (free == 0)
+            return 0;
+        slots.Slots[sessionId] = free;
+        slots.NextSlot = 1;
+        WriteSlots(slots);
+        return free;
+    }
+
+    static int LowestFree(HashSet<int> claimed)
+    {
+        for (var slot = 1; slot <= 9; slot++)
+        {
+            if (!claimed.Contains(slot))
+                return slot;
+        }
+
+        return 0;
     }
 
     public LocationFile ReadLocations()

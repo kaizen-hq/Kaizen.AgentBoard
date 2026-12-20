@@ -60,7 +60,6 @@ internal static class Replay
         var events = store.ReadEvents(view.Diagnostics);
         ApplyAliases(store, events);
         var sessions = new Dictionary<string, SessionState>(StringComparer.Ordinal);
-        var slots = store.ReadSlots();
         var locations = store.ReadLocations();
 
         foreach (var ev in events)
@@ -76,15 +75,17 @@ internal static class Replay
 
         foreach (var session in sessions.Values)
         {
-            if (!slots.Slots.TryGetValue(session.SessionId, out var slot))
-                slot = store.AssignSlot(session.SessionId);
-            session.Slot = slot;
             if (locations.Locations.TryGetValue(session.SessionId, out var location))
                 session.Destination = location;
             SessionNames.Apply(session);
             SessionLiveness.Apply(session);
             view.Sessions.Add(session);
         }
+
+        store.ReconcileSlots(view.Sessions);
+        var slots = store.ReadSlots();
+        foreach (var session in view.Sessions)
+            session.Slot = slots.Slots.TryGetValue(session.SessionId, out var slot) ? slot : 0;
 
         view.Sessions.Sort(static (a, b) => a.Slot.CompareTo(b.Slot));
         return view;
