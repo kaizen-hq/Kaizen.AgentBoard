@@ -151,6 +151,28 @@ internal static partial class Dashboard
             await Task.Delay(200);
         }
 
+        if (Environment.GetEnvironmentVariable("BOARD_UI_LINK") is { } link && link != "")
+        {
+            // L opens the pane picker; "keys" then moves in it and cancels back to the board.
+            await auto.KeyAsync(Hex1bKey.L);
+            await auto.WaitUntilTextAsync("Enter confirm", TimeSpan.FromSeconds(15));
+            if (link == "enter")
+            {
+                // Choose the second pane and confirm: the link must be that pane, not the focused row.
+                await auto.KeyAsync(Hex1bKey.DownArrow);
+                await Task.Delay(200);
+                await auto.KeyAsync(Hex1bKey.Enter);
+                await auto.WaitUntilTextAsync("[?] help", TimeSpan.FromSeconds(5));
+            }
+            else if (link == "keys")
+            {
+                await auto.KeyAsync(Hex1bKey.DownArrow);
+                await auto.KeyAsync(Hex1bKey.UpArrow);
+                await auto.EscapeAsync();
+                await auto.WaitUntilTextAsync("[?] help", TimeSpan.FromSeconds(2));
+            }
+        }
+
         if (Environment.GetEnvironmentVariable("BOARD_UI_HELP") == "1")
         {
             await auto.TypeAsync("?");
@@ -797,7 +819,10 @@ internal static partial class Dashboard
         if (state.PaneIndex >= state.Panes.Count)
             state.PaneIndex = Math.Max(0, state.Panes.Count - 1);
 
-        return WithoutCardKeys(ctx, ctx.Border(v =>
+        // No InputOverride here: wrapped in WithoutCardKeys, the picker drew two frames and then
+        // Hex1b drew nothing more and took no keys. The global Enter binding still wins over the
+        // focused pane row, so Enter links the pane marked with ▸.
+        return ctx.VStack(outer => [outer.Border(v =>
         {
             var lines = new List<Hex1bWidget>
             {
@@ -817,7 +842,7 @@ internal static partial class Dashboard
             }
 
             return lines.ToArray();
-        }).Title(" panes ").InputBindings(b =>
+        }).Title(" panes ").FillHeight()]).InputBindings(b =>
         {
             b.Key(Hex1bKey.Escape).Global().Action(() => state.Picker = false, "Cancel");
             b.Key(Hex1bKey.DownArrow).Global().Action(() => state.PaneIndex++, "Next");
@@ -836,7 +861,8 @@ internal static partial class Dashboard
                     Navigation.FocusGhostty(id);
                 state.Picker = false;
             }, "Confirm");
-        }));
+            BindLetter(b, Hex1bKey.Q, c => c.RequestStop(), "Quit");
+        });
     }
 
     static void BindBoard(InputBindingsBuilder b, List<SessionState> sessions, DashState state, SessionState? selected)

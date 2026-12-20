@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.6.2", result.Stdout.Trim());
+        Assert.Equal("0.6.3", result.Stdout.Trim());
     }
 
     [Fact]
@@ -661,6 +661,21 @@ public class CliTests
         Assert.Equal(0, list.ExitCode);
         Assert.Contains("Mary Lamb", list.Stdout);
         Assert.DoesNotContain("Mary had a Lamb", list.Stdout);
+    }
+
+    [Fact]
+    public void Link_picker_opens_takes_keys_and_cancels_back_to_the_board()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"s1","eventId":"1","kind":"check_in","data":{"task":"t","name":"Grok Diesel","client":"grok"}}""");
+        var picker = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_LINK"] = "1" });
+        Assert.Equal(0, picker.ExitCode);
+        Assert.Contains("Link slot 1 to a Ghostty pane", picker.Stdout);
+
+        var back = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_LINK"] = "keys" });
+        Assert.Equal(0, back.ExitCode);
+        Assert.Contains("[?] help", back.Stdout);
+        Assert.DoesNotContain("Enter confirm", back.Stdout);
     }
 
     [Fact]

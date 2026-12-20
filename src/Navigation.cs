@@ -234,9 +234,12 @@ internal static class Navigation
 
     static string Osascript(string script)
     {
+        // Redirect all three streams. A child that inherits the terminal makes .NET reconfigure
+        // the terminal around it, and the dashboard then stops receiving keys.
         var psi = new ProcessStartInfo
         {
             FileName = "osascript",
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false
@@ -244,9 +247,18 @@ internal static class Navigation
         psi.ArgumentList.Add("-e");
         psi.ArgumentList.Add(script);
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("osascript failed");
-        var output = process.StandardOutput.ReadToEnd();
-        var error = process.StandardError.ReadToEnd();
-        process.WaitForExit();
+        process.StandardInput.Close();
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(TimeSpan.FromSeconds(10)))
+        {
+            // Ghostty or an Automation prompt did not answer; do not hold the dashboard.
+            try { process.Kill(entireProcessTree: true); } catch { }
+            throw new InvalidOperationException("Ghostty did not answer within 10 seconds");
+        }
+
+        var output = outputTask.GetAwaiter().GetResult();
+        var error = errorTask.GetAwaiter().GetResult();
         if (process.ExitCode != 0 && string.IsNullOrWhiteSpace(output))
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "osascript failed" : error.Trim());
         return output.Trim();
