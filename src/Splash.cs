@@ -51,13 +51,16 @@ internal static partial class Dashboard
     // Returns null when the splash has finished; the caller then draws the board.
     static Hex1bWidget? BuildSplash(RootContext ctx, BoardStore store, DashState state)
     {
+        // Replaying the store takes most of a second on a large board, so read it once and keep it;
+        // replaying on every frame left the title typing a word at a time and the scroll jerky.
+        state.SplashLive ??= Replay.Live(Replay.Build(store).Sessions);
+        var live = state.SplashLive;
         if (state.SplashStartedAt == default)
             state.SplashStartedAt = DateTimeOffset.UtcNow;
         var ms = state.SplashAtMs >= 0
             ? state.SplashAtMs
             : (DateTimeOffset.UtcNow - state.SplashStartedAt).TotalMilliseconds;
 
-        var live = Replay.Live(Replay.Build(store).Sessions);
         var agents = live
             .OrderBy(s => s.Slot is >= 1 and <= BoardStore.SlotCount ? s.Slot : int.MaxValue)
             .ThenBy(Replay.DisplayName)

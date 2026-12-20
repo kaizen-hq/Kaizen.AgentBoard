@@ -1166,6 +1166,7 @@ internal static partial class Dashboard
         public bool SplashDone = true;
         public DateTimeOffset SplashStartedAt;
         public int SplashAtMs = -1;
+        public List<SessionState>? SplashLive;
         public List<DetectedPane> Panes = [];
     }
 }
