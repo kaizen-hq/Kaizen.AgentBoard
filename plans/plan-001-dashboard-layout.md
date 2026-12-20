@@ -84,8 +84,6 @@ In **missions** mode, Needs You is the first section.
 
 - **V** switches cards and list.
 - **M** switches stable and missions.
-- **G** changes the card grid: auto, or 1, 2, 3, 4, 6 or 12 columns
-  ([plan-018](plan-018-card-grid.md)).
 - Selection stays on the same session when either toggle changes.
 - **L** stays reserved for linking a Ghostty pane.
 

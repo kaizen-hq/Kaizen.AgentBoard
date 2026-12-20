@@ -42,12 +42,9 @@ current requirements work on this Mac.
 
 ## Decisions
 
-- Reconstruct from [requirements.md](../requirements.md) only.
-- File-based `board.cs` with `#:include` for the other source files.
-- No Aspire.
-- First verified target: macOS Apple silicon + Ghostty.
-- First dashboard launch: cards + stable.
-- Stable mode leaves each card in its slot. The card shows the state.
+Decisions are recorded as ADRs in [decisions/](../decisions/README.md).
+`requirements.md` describes current behavior. A plan is not edited after
+its work is done.
 
 ## Source
 

@@ -1,6 +1,10 @@
 # Agent Board requirements
 
-**Current behavior · December 19, 2026 · Local build `da9a474`**
+**Current behavior · December 20, 2026 · Local build `d87faa8`**
+
+This document describes current behavior. The reasons for each choice
+are in [decisions/](decisions/README.md). The plans in [plans/](plans/README.md)
+are the history of the work and are not updated.
 
 Agent Board lets one person dedicate a terminal to monitoring multiple
 agents on the same computer. The operator can see who needs a decision,
@@ -9,8 +13,9 @@ terminal to respond. Each agent can keep using its own client and shell.
 
 For example, several agents can work in the same directory across
 different windows, tabs and splits. When one asks a blocking question,
-its row moves to **Needs You**. The operator presses **N** to jump to
-the waiting agent, answers in that pane and sees work resume on Board.
+its card shows **BLOCKED** with a heavy border and stays in its slot.
+The operator selects it with its slot key, presses **J** to jump to the
+waiting agent, answers in that pane and sees work resume on Board.
 
 ## 1. Operate locally
 
@@ -18,6 +23,9 @@ the waiting agent, answers in that pane and sees work resume on Board.
   On an empty board, show how to connect a client or send a first report.
   When input or output is redirected, print a plain snapshot and exit.
   List commands and arguments with `board --help`.
+- On start, show a boot splash: a self test, the live agents as a list,
+  then the list turns into the cards. Any key skips it.
+  `BOARD_SPLASH=0` turns it off.
 - Accept reports whether the dashboard is open or closed. Rebuild the
   current view on startup. No central service, network listener, account
   or remote repository is required by Board.
@@ -83,12 +91,13 @@ A script can report the same facts through `emit`.
   `BOARD_SESSION_ID`, then a new ID for the server process. Independent
   sessions need distinct IDs.
 - Keep identified subagents on separate rows with their parent reference.
-  A child stopping must not close the parent. Show the parent slot
+  A child stopping must not close the parent. A stopped subagent ends
+  and leaves the live board. Show the parent slot
   for an unnamed child when the parent is known.
 
 ## 3. Show who needs attention
 
-Use **one primary state per row**. Choose the first applicable condition
+Use **one primary state per card or row**. Choose the first applicable condition
 below. Keep the underlying work, requests and outcome available in Details.
 
 | Condition, in priority order | Row label | Section |
@@ -103,16 +112,19 @@ below. Keep the underlying work, requests and outcome available in Details.
 | Discovered process without a report | DETECTED | Other Sessions |
 | Open session with no other current state, or ready for more than 5 minutes | IDLE | Other Sessions |
 
-Show **Needs You** first, followed by **Working**, **Ready for Review**
-and **Other Sessions**. Within Needs You, sort blocked sessions first,
-then approvals, questions and failures. Break ties by slot. The
+In stable mode, the default, each session stays in its slot and its card
+or row shows the state. In missions mode, show **Needs You** first,
+followed by **Working**, **Ready for Review** and **Other Sessions**.
+Within Needs You, sort blocked sessions first, then approvals, questions
+and failures. Break ties by slot. The
 command-line snapshots call the dashboard's READY state `review`.
 Ended sessions leave the live dashboard and `board list`. Their reports
 stay in the store. `board list --all` still shows them. The board has
 twelve slots. When a session ends, its slot becomes empty. A new session
 takes the lowest empty slot. If that same session reports again, it
 returns to its old slot when that slot is still empty, otherwise the
-lowest empty slot.
+lowest empty slot. A session with no stored events keeps its slot until
+it ends, a defrag or a prune.
 
 ### When a question stops blocking work
 
@@ -123,7 +135,7 @@ lowest empty slot.
    same turn) or successful task completion (`task.completed`) moves
    existing blockers to **Earlier questions (unresolved)** in Details.
    Show current work or the result. Exclude those older requests from
-   the summary, elapsed wait time, attention count and **N** navigation.
+   the summary, elapsed wait time and attention count.
 3. Preserve the request ID and original blocking flag. The JSON snapshot
    marks the older request with `earlier: true`. If the agent asks again
    using the same ID, make it current and restart its wait time. Editing
@@ -154,8 +166,9 @@ success nor failure.
   Show session, attention, working and review counts as space allows.
   Preserve selection by session as rows move. A click must act on the
   session displayed when the operator selected it.
-- Show the slot, status, name, client, relevant question or summary,
-  progress and age. Measure age from the primary question, the first
+- Show the slot, status, name, client, task, current question or status,
+  progress and age. Larger cards also show the progress bar, the rest of
+  a long question and the project. Measure age from the primary question, the first
   pending approval or the last report, in that order. Adapt to resizing
   and narrow terminals. Use readable text labels with or without color.
   Restore terminal input and display settings on exit.
@@ -177,8 +190,11 @@ success nor failure.
 | Show live sessions that have no slot | List under the twelve cards |
 | Place or swap the selected agent into a slot | **P**, then the destination slot key |
 | Defrag live sessions into the first slots | **D** |
+| Switch cards and list | **V** |
+| Switch stable and missions | **M** |
 | Choose the card columns: auto, or a divisor of the slot count (1, 2, 3, 4, 6, 12) | **G** and Shift+G, or `board --columns <n>` |
 | Link the selected slot to a Ghostty pane on macOS | **L** |
+| Show or close help | **?** or F1; Esc closes |
 | Exit the dashboard | **Q** or Ctrl+C |
 
 ## 5. Return to the correct terminal
