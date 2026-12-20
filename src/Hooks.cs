@@ -161,14 +161,27 @@ internal static class Hooks
         || name.Contains("complete", StringComparison.Ordinal)
         || name.Contains("check_out", StringComparison.Ordinal);
 
+    // Events live as NDJSON lines, one file per session: look for the event id in any line.
     static bool EventExists(BoardStore store, string eventId)
     {
         if (!Directory.Exists(store.EventsDir))
             return false;
-        foreach (var dir in Directory.EnumerateDirectories(store.EventsDir))
+        var needle = "\"eventId\":\"" + eventId + "\"";
+        foreach (var path in Directory.EnumerateFiles(store.EventsDir, "*.ndjson", SearchOption.TopDirectoryOnly))
         {
-            if (File.Exists(Path.Combine(dir, eventId + ".json")))
-                return true;
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                while (reader.ReadLine() is { } line)
+                {
+                    if (line.Contains(needle, StringComparison.Ordinal))
+                        return true;
+                }
+            }
+            catch (IOException)
+            {
+            }
         }
 
         return false;

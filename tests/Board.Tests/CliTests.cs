@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.6.5", result.Stdout.Trim());
+        Assert.Equal("0.6.6", result.Stdout.Trim());
     }
 
     [Fact]
@@ -547,6 +547,26 @@ public class CliTests
         Directory.CreateDirectory(locations);
         File.WriteAllText(Path.Combine(locations, "locations.json"),
             "{\"locations\":{\"" + session + "\":{\"host\":\"ghostty\",\"terminalId\":\"" + terminalId + "\",\"pid\":" + pid + "}}}");
+    }
+
+    [Fact]
+    public void Grok_receipt_binds_an_mcp_report_that_is_too_old_to_pair_by_time()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"grok-1","eventId":"g1","kind":"session.started","data":{"client":"grok"}}""");
+        Emit(home, """{"sessionId":"mcp-process","eventId":"mcp-old-1","at":"2026-01-01T00:00:00Z","via":"mcp","kind":"check_in","data":{"task":"old work","client":"mcp"}}""");
+
+        var hook = Run("hook grok", home.BoardHome, stdin: """
+            {"sessionId":"grok-1","hook_event_name":"PostToolUse","tool_name":"board__check_in","tool_response":"mcp-process mcp-old-1"}
+            """);
+        Assert.Equal(0, hook.ExitCode);
+
+        var json = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var sessions = doc.RootElement.GetProperty("sessions");
+        Assert.Equal(1, sessions.GetArrayLength());
+        Assert.Equal("grok-1", sessions[0].GetProperty("sessionId").GetString());
+        Assert.Equal("old work", sessions[0].GetProperty("task").GetString());
     }
 
     [Fact]
