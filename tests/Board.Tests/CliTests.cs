@@ -43,7 +43,7 @@ public class CliTests
         Assert.Contains("cards · stable", capture.Stdout);
         Assert.Contains("[J] jump", capture.Stdout);
         Assert.Contains("[?] help", capture.Stdout);
-        Assert.Contains("K·", capture.Stdout);
+        Assert.DoesNotContain("K·", capture.Stdout);
         Assert.Contains("10 [0]", capture.Stdout);
         Assert.Contains("11 [-]", capture.Stdout);
         Assert.Contains("12 [=]", capture.Stdout);
@@ -89,6 +89,18 @@ public class CliTests
         Assert.Contains("[J] jump", narrow.Stdout);
         Assert.Contains("[Q] quit", narrow.Stdout);
         Assert.Contains("[?] help", narrow.Stdout);
+
+        var splash = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string>
+        {
+            ["BOARD_UI_SPLASH"] = "1",
+            ["BOARD_UI_SPLASH_HOLD"] = "1"
+        });
+        Assert.Equal(0, splash.ExitCode);
+        Assert.Contains("KAIZEN.IO", splash.Stdout);
+        Assert.Contains("AGENT BOARD", splash.Stdout);
+        Assert.Contains("PRESS ANY KEY", splash.Stdout);
+        Assert.Contains("Grok Diesel", splash.Stdout);
+        Assert.Contains("FOUND 2 AGENTS", splash.Stdout);
     }
 
     [Fact]

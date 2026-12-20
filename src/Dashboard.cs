@@ -13,7 +13,8 @@ internal static class Dashboard
         var state = new DashState
         {
             Cards = prefs.View != "list",
-            Stable = prefs.Mode != "missions"
+            Stable = prefs.Mode != "missions",
+            SplashDone = false
         };
 
         Hex1bApp? app = null;
@@ -54,7 +55,10 @@ internal static class Dashboard
     public static async Task<string> CaptureAsync(int width = 110, int height = 36)
     {
         var store = new BoardStore();
-        var state = new DashState();
+        var state = new DashState
+        {
+            SplashDone = Environment.GetEnvironmentVariable("BOARD_UI_SPLASH") != "1"
+        };
         await using var terminal = Hex1bTerminal.CreateBuilder()
             .WithHeadless()
             .WithDimensions(width, height)
@@ -67,8 +71,22 @@ internal static class Dashboard
         state.FixedLayoutSize = true;
 
         var run = terminal.RunAsync();
-        var auto = new Hex1bTerminalAutomator(terminal, TimeSpan.FromSeconds(5));
-        await auto.WaitUntilTextAsync("AGENT BOARD");
+        var auto = new Hex1bTerminalAutomator(terminal, TimeSpan.FromSeconds(8));
+        if (!state.SplashDone)
+        {
+            await auto.WaitUntilTextAsync("PRESS ANY KEY");
+            await auto.WaitUntilTextAsync("FOUND", TimeSpan.FromSeconds(4));
+            await Task.Delay(2000);
+            if (Environment.GetEnvironmentVariable("BOARD_UI_SPLASH_HOLD") != "1")
+            {
+                await auto.KeyAsync(Hex1bKey.Spacebar);
+                await auto.WaitUntilTextAsync("cards · stable");
+            }
+        }
+        else
+        {
+            await auto.WaitUntilTextAsync("AGENT BOARD");
+        }
         if (int.TryParse(Environment.GetEnvironmentVariable("BOARD_UI_CLICK"), out var clickSlot))
         {
             using var before = auto.CreateSnapshot();
@@ -112,6 +130,12 @@ internal static class Dashboard
 
         using var snapshot = auto.CreateSnapshot();
         var text = snapshot.GetScreenText();
+        if (!state.SplashDone)
+        {
+            await auto.KeyAsync(Hex1bKey.Spacebar);
+            await auto.WaitUntilTextAsync("cards · stable", TimeSpan.FromSeconds(2));
+        }
+
         await auto.KeyAsync(Hex1bKey.Q);
         await run;
         return text;
@@ -144,6 +168,8 @@ internal static class Dashboard
     static Hex1bWidget Build(RootContext ctx, BoardStore store, DashState state)
     {
         RefreshLayoutSize(state);
+        if (!state.SplashDone)
+            return BuildSplash(ctx, store, state);
         var view = Replay.Build(store);
         var live = Replay.Live(view.Sessions);
         var sessions = Order(live, state.Stable);
@@ -215,20 +241,7 @@ internal static class Dashboard
         {
             var children = new List<Hex1bWidget>
             {
-                v.InfoBar(bar =>
-                [
-                    bar.Section(" K·", BrandOrange),
-                    bar.Divider(" "),
-                    bar.Section("AGENT BOARD", Hex1bColor.Black, Hex1bColor.Cyan),
-                    bar.Divider("  "),
-                    bar.Section($"{need} need you", Hex1bColor.Black, need > 0 ? Hex1bColor.Yellow : Hex1bColor.Gray),
-                    bar.Divider("  "),
-                    bar.Section($"{working} working", Hex1bColor.Black, Hex1bColor.Cyan),
-                    bar.Divider("  "),
-                    bar.Section($"{ready} ready", Hex1bColor.Black, Hex1bColor.Green),
-                    bar.Divider("  "),
-                    bar.Section($"{(state.Cards ? "cards" : "list")} · {(state.Stable ? "stable" : "missions")}")
-                ]),
+                HeaderBar(v, need, working, ready, state),
             };
 
             if (state.Details)
@@ -581,6 +594,219 @@ internal static class Dashboard
         BindHelp(b, state);
     }
 
+    static Hex1bWidget HeaderBar(WidgetContext<VStackWidget> ctx, int need, int working, int ready, DashState state) =>
+        ctx.InfoBar(bar =>
+        [
+            bar.Section(" AGENT BOARD", Hex1bColor.Black, Hex1bColor.Cyan),
+            bar.Divider("  "),
+            bar.Section($"{need} need you", Hex1bColor.Black, need > 0 ? Hex1bColor.Yellow : Hex1bColor.Gray),
+            bar.Divider("  "),
+            bar.Section($"{working} working", Hex1bColor.Black, Hex1bColor.Cyan),
+            bar.Divider("  "),
+            bar.Section($"{ready} ready", Hex1bColor.Black, Hex1bColor.Green),
+            bar.Divider("  "),
+            bar.Section($"{(state.Cards ? "cards" : "list")} · {(state.Stable ? "stable" : "missions")}")
+        ]);
+
+    static Hex1bWidget HelpHeader(WidgetContext<VStackWidget> ctx) =>
+        ctx.InfoBar(bar =>
+        [
+            bar.Section(" AGENT BOARD", Hex1bColor.Black, Hex1bColor.Cyan),
+            bar.Divider("  "),
+            bar.Section("help")
+        ]);
+
+    static Hex1bWidget BuildSplash(RootContext ctx, BoardStore store, DashState state)
+    {
+        if (state.SplashStartedAt == default)
+            state.SplashStartedAt = DateTimeOffset.UtcNow;
+
+        var elapsed = DateTimeOffset.UtcNow - state.SplashStartedAt;
+        var ms = elapsed.TotalMilliseconds;
+        var agents = Order(Replay.Live(Replay.Build(store).Sessions), state.Stable);
+        var title = Typed("AGENT BOARD", ms, startMs: 700, stepMs: 70);
+        const double revealStart = 3100;
+        const double revealEvery = 350;
+        const double slotStep = 250;
+        var rosterFinishedAt = revealStart + agents.Count * revealEvery;
+        var handoffDuration = Math.Max(1200, agents.Count * slotStep + 500);
+        var handoffAt = Math.Max(7000, rosterFinishedAt + 500 + handoffDuration);
+        var handoffStart = handoffAt - handoffDuration;
+        if (ms >= handoffAt)
+            state.SplashDone = true;
+
+        if (ms >= handoffStart)
+            return BuildSplashHandoff(ctx, store, state, ms, handoffStart, handoffAt, slotStep, agents);
+
+        var splash = ctx.ThemePanel(
+            theme => theme
+                .Set(GlobalTheme.ForegroundColor, Hex1bColor.White)
+                .Set(GlobalTheme.BackgroundColor, Hex1bColor.Black),
+            ctx.VStack(v =>
+            {
+                var children = new List<Hex1bWidget>
+                {
+                    v.Text(""),
+                    HelpLogo(v, state),
+                    v.Text(""),
+                    v.Center(v.Text("PRESS ANY KEY TO SKIP"))
+                };
+
+                if (ms >= 700)
+                {
+                    children.Add(v.ThemePanel(
+                        theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.Cyan),
+                        v.Center(v.Text(title))));
+                }
+
+                if (ms >= 1400)
+                {
+                    children.Add(v.Text(""));
+                    children.Add(v.ThemePanel(
+                        theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.Green),
+                        v.Text("  SELF TEST")));
+                    if (ms >= 1750)
+                        children.Add(v.ThemePanel(theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.Green), v.Text("  MEMORY ...... OK")));
+                    if (ms >= 2050)
+                        children.Add(v.ThemePanel(theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.Green), v.Text("  HOOKS ....... OK")));
+                    if (ms >= 2350)
+                        children.Add(v.ThemePanel(theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.Green), v.Text("  STORE ....... OK")));
+                }
+
+                if (ms >= 2700)
+                {
+                    children.Add(v.Text(""));
+                    if (agents.Count == 0)
+                    {
+                        children.Add(v.ThemePanel(
+                            theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.Yellow),
+                            v.Text("  NO AGENTS FOUND")));
+                        children.Add(v.Text("  Connect a client: board setup grok"));
+                    }
+                    else
+                    {
+                        children.Add(v.ThemePanel(
+                            theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.Yellow),
+                            v.Text($"  FOUND {agents.Count} AGENTS")));
+                        var shown = Math.Min(agents.Count, Math.Max(0, (int)((ms - revealStart) / revealEvery) + 1));
+                        if (ms < revealStart)
+                            shown = 0;
+                        for (var i = 0; i < shown; i++)
+                        {
+                            var session = agents[i];
+                            var label = Replay.PrimaryLabel(session);
+                            var slot = session.Slot is >= 1 and <= BoardStore.SlotCount ? session.Slot.ToString() : "-";
+                            var line = $"  [{slot}] {Replay.DisplayName(session)}";
+                            var details = $"      {session.Client ?? "-"} · {label}";
+                            children.Add(v.ThemePanel(
+                                theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
+                                v.VStack(row => [row.Text(line).Wrap(), row.Text(details).Wrap()])));
+                        }
+                    }
+                }
+
+                children.Add(v.Text(""));
+
+                return children.ToArray();
+            }));
+
+        return splash.RedrawAfter(80).InputBindings(b => BindSplash(b, state));
+    }
+
+    static Hex1bWidget BuildSplashHandoff(RootContext ctx, BoardStore store, DashState state, double ms, double handoffStart, double handoffAt, double slotStep, List<SessionState> agents)
+    {
+        var live = Replay.Live(Replay.Build(store).Sessions);
+        var sessions = Order(live, state.Stable);
+        var overflow = Overflow(sessions);
+        SessionState? selected;
+        if (state.Stable)
+        {
+            if (state.SelectedOverflow >= overflow.Count)
+                state.SelectedOverflow = overflow.Count - 1;
+            if (state.SelectedOverflow >= 0 && overflow.Count == 0)
+                state.SelectedOverflow = -1;
+            if (state.SelectedSlot < 1 || state.SelectedSlot > BoardStore.SlotCount)
+                state.SelectedSlot = 1;
+            selected = state.SelectedOverflow >= 0
+                ? overflow[state.SelectedOverflow]
+                : sessions.Find(s => s.Slot == state.SelectedSlot);
+            state.SelectedSessionId = selected?.SessionId;
+        }
+        else if (sessions.Count == 0 && !state.Help)
+        {
+            return ctx.Border(v =>
+            [
+                v.Text("AGENT BOARD"),
+                v.Text("No sessions yet."),
+                v.Text("Connect a client: board setup grok"),
+                v.Text("Or send a first report: board emit"),
+                v.Text("? help   Q quit")
+            ]).Title(" empty board ").InputBindings(b => BindSplash(b, state));
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(state.SelectedSessionId))
+            {
+                var keep = sessions.FindIndex(s => s.SessionId == state.SelectedSessionId);
+                if (keep >= 0)
+                    state.Selected = keep;
+            }
+            if (state.Selected >= sessions.Count)
+                state.Selected = sessions.Count - 1;
+            if (state.Selected < 0)
+                state.Selected = 0;
+            selected = sessions[state.Selected];
+            state.SelectedSessionId = selected.SessionId;
+            state.SelectedSlot = selected.Slot;
+        }
+        var revealCount = Math.Min(agents.Count, Math.Max(0, (int)((ms - handoffStart) / slotStep) + 1));
+        var revealed = sessions.Take(revealCount).ToList();
+        if (ms >= handoffAt)
+            revealed = sessions;
+
+        return ctx.VStack(v =>
+        {
+            var children = new List<Hex1bWidget>
+            {
+                HeaderBar(v, live.Count(s => Replay.Section(s) == "Needs You"),
+                    live.Count(s => Replay.PrimaryLabel(s) == "WORKING"),
+                    live.Count(s => Replay.PrimaryLabel(s) == "READY"), state)
+            };
+
+            if (state.Details)
+                children.Add(selected is null ? BuildEmptyDetails(v, state.SelectedSlot) : BuildDetails(v, selected));
+            else if (state.Cards)
+                children.Add(WithoutCardKeys(v, v.VScrollPanel(BuildCards(v, revealed, selected, state))).FillHeight());
+            else
+                children.Add(WithoutCardKeys(v, v.VScrollPanel(BuildList(v, revealed, selected, state))).FillHeight());
+
+            children.Add(Footer(v, state));
+            return children.ToArray();
+        }).InputBindings(b => BindSplash(b, state));
+    }
+
+    static string Typed(string text, double ms, int startMs, int stepMs)
+    {
+        if (ms < startMs)
+            return "";
+        var count = Math.Min(text.Length, (int)((ms - startMs) / stepMs) + 1);
+        return text[..count];
+    }
+
+    static void BindSplash(InputBindingsBuilder b, DashState state)
+    {
+        void Start() => state.SplashDone = true;
+        b.AnyCharacter().Action(_ => Start(), "Start");
+        b.Key(Hex1bKey.Enter).Global().Action(Start, "Start");
+        b.Key(Hex1bKey.Spacebar).Global().Action(Start, "Start");
+        b.Key(Hex1bKey.Escape).Global().Action(Start, "Start");
+        b.Key(Hex1bKey.UpArrow).Global().Action(Start, "Start");
+        b.Key(Hex1bKey.DownArrow).Global().Action(Start, "Start");
+        b.Key(Hex1bKey.LeftArrow).Global().Action(Start, "Start");
+        b.Key(Hex1bKey.RightArrow).Global().Action(Start, "Start");
+        BindLetter(b, Hex1bKey.Q, Start, "Start");
+    }
+
     static void BindHelp(InputBindingsBuilder b, DashState state)
     {
         b.Key(Hex1bKey.OemQuestion).Global().Action(() => state.Help = !state.Help, "Help");
@@ -592,14 +818,7 @@ internal static class Dashboard
     {
         return ctx.VStack(v =>
         [
-            v.InfoBar(bar =>
-            [
-                bar.Section(" K·", BrandOrange),
-                bar.Divider(" "),
-                bar.Section("AGENT BOARD", Hex1bColor.Black, Hex1bColor.Cyan),
-                bar.Divider("  "),
-                bar.Section("help")
-            ]),
+            HelpHeader(v),
             HelpLogo(v, state),
             v.Text("Watch Grok, Claude, and Codex from one terminal."),
             v.Text("Board never types into an agent pane."),
@@ -1098,6 +1317,8 @@ internal static class Dashboard
         public bool Stable = true;
         public bool Details;
         public bool Help;
+        public bool SplashDone = true;
+        public DateTimeOffset SplashStartedAt;
         public bool Picker;
         public bool FocusOnConfirm;
         public int Selected;
