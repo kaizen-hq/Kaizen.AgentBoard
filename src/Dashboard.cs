@@ -32,12 +32,12 @@ internal static class Dashboard
 
         await using var terminal = Hex1bTerminal.CreateBuilder()
             .WithHex1bApp(
-                _ => { },
+                options => options.EnableMouse = true,
                 captured =>
                 {
                     app = captured;
                     state.Invalidate = () => captured.Invalidate();
-                    return ctx => Build(ctx, store, state);
+                    return ctx => BuildInteractive(ctx, store, state);
                 })
             .Build();
         await terminal.RunAsync();
@@ -58,18 +58,59 @@ internal static class Dashboard
         await using var terminal = Hex1bTerminal.CreateBuilder()
             .WithHeadless()
             .WithDimensions(width, height)
-            .WithHex1bApp(ctx => Build(ctx, store, state))
+            .WithHex1bApp(
+                options => options.EnableMouse = true,
+                ctx => BuildInteractive(ctx, store, state))
             .Build();
 
         var run = terminal.RunAsync();
         var auto = new Hex1bTerminalAutomator(terminal, TimeSpan.FromSeconds(5));
         await auto.WaitUntilTextAsync("AGENT BOARD");
+        if (int.TryParse(Environment.GetEnvironmentVariable("BOARD_UI_CLICK"), out var clickSlot))
+        {
+            using var before = auto.CreateSnapshot();
+            var beforeText = before.GetScreenText();
+            if (FindText(beforeText, $"{clickSlot}  EMPTY") is { } point)
+                await auto.ClickAtAsync(point.X + 1, point.Y + 2, MouseButton.Left);
+            await auto.WaitUntilTextAsync($"> {clickSlot}  EMPTY", TimeSpan.FromSeconds(2));
+        }
+
+        if (Environment.GetEnvironmentVariable("BOARD_UI_DETAILS") == "1")
+        {
+            await auto.KeyAsync(Hex1bKey.Enter);
+            await auto.WaitUntilTextAsync("details", TimeSpan.FromSeconds(2));
+        }
+
         using var snapshot = auto.CreateSnapshot();
         var text = snapshot.GetScreenText();
         await auto.KeyAsync(Hex1bKey.Q);
         await run;
         return text;
     }
+
+    static (int X, int Y)? FindText(string screen, string needle)
+    {
+        var lines = screen.Replace("\r", "", StringComparison.Ordinal).Split('\n');
+        for (var y = 0; y < lines.Length; y++)
+        {
+            var x = lines[y].IndexOf(needle, StringComparison.Ordinal);
+            if (x >= 0)
+                return (x, y);
+        }
+
+        return null;
+    }
+
+    static Hex1bWidget BuildInteractive(RootContext ctx, BoardStore store, DashState state) =>
+        Build(ctx, store, state);
+
+    static Hex1bWidget WithoutCardKeys<TParent>(WidgetContext<TParent> ctx, Hex1bWidget child)
+        where TParent : Hex1bWidget
+        => ctx.InputOverride(child).Override<InteractableWidget>(b =>
+        {
+            b.Remove(Hex1bKey.Enter, Hex1bModifiers.None);
+            b.Remove(Hex1bKey.Spacebar, Hex1bModifiers.None);
+        });
 
     static Hex1bWidget Build(RootContext ctx, BoardStore store, DashState state)
     {
@@ -159,17 +200,17 @@ internal static class Dashboard
             if (state.Details)
                 children.Add(selected is null ? BuildEmptyDetails(v, state.SelectedSlot) : BuildDetails(v, selected));
             else if (state.Cards)
-                children.Add(v.VScrollPanel(BuildCards(v, sessions, selected, state.Stable, state.SelectedSlot, state.SelectedOverflow)));
+                children.Add(WithoutCardKeys(v, v.VScrollPanel(BuildCards(v, sessions, selected, state))));
             else
-                children.Add(v.VScrollPanel(BuildList(v, sessions, selected, state.Stable, state.SelectedSlot, state.SelectedOverflow)));
+                children.Add(WithoutCardKeys(v, v.VScrollPanel(BuildList(v, sessions, selected, state))));
 
             return children.ToArray();
         }).InputBindings(b => BindBoard(b, sessions, state, selected));
     }
 
-    static Hex1bWidget BuildCards(WidgetContext<VStackWidget> ctx, List<SessionState> sessions, SessionState? selected, bool stable, int selectedSlot, int selectedOverflow)
+    static Hex1bWidget BuildCards(WidgetContext<VStackWidget> ctx, List<SessionState> sessions, SessionState? selected, DashState state)
     {
-        if (stable)
+        if (state.Stable)
         {
             var overflow = Overflow(sessions);
             return ctx.VStack(v =>
@@ -179,10 +220,13 @@ internal static class Dashboard
                     v.WrapPanel(w => Enumerable.Range(1, 9).Select(slot =>
                     {
                         var session = sessions.Find(s => s.Slot == slot);
-                        var marked = selectedOverflow < 0 && slot == selectedSlot;
-                        return session is null
+                        var marked = state.SelectedOverflow < 0 && slot == state.SelectedSlot;
+                        var card = session is null
                             ? EmptyCard(w, slot, marked)
                             : Card(w, session, marked);
+                        var clickedSlot = slot;
+                        var clicked = session;
+                        return Clickable(w, card, () => ClickSlot(sessions, state, clickedSlot, clicked));
                     }).ToArray())
                 };
                 if (overflow.Count > 0)
@@ -191,11 +235,13 @@ internal static class Dashboard
                     for (var i = 0; i < overflow.Count; i++)
                     {
                         var session = overflow[i];
-                        var mark = i == selectedOverflow ? ">" : " ";
+                        var mark = i == state.SelectedOverflow ? ">" : " ";
                         var label = Replay.PrimaryLabel(session);
-                        children.Add(v.ThemePanel(
+                        var row = v.ThemePanel(
                             theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
-                            v.Text($"{mark} {label,-8} {session.Client ?? "-",-8} {Replay.DisplayName(session)}  {Replay.SummaryLine(session)}").Ellipsis()));
+                            v.Text($"{mark} {label,-8} {session.Client ?? "-",-8} {Replay.DisplayName(session)}  {Replay.SummaryLine(session)}").Ellipsis());
+                        var clicked = session;
+                        children.Add(Clickable(v, row, () => ClickSession(sessions, state, clicked)));
                     }
                 }
 
@@ -215,7 +261,11 @@ internal static class Dashboard
                 {
                     children.Add(v.Text(section.ToUpperInvariant()));
                     var cards = group.ToList();
-                    children.Add(v.WrapPanel(w => cards.Select(s => Card(w, s, s.SessionId == selected?.SessionId)).ToArray()));
+                    children.Add(v.WrapPanel(w => cards.Select(s =>
+                    {
+                        var clicked = s;
+                        return Clickable(w, Card(w, s, s.SessionId == selected?.SessionId), () => ClickSession(sessions, state, clicked));
+                    }).ToArray()));
                     group.Clear();
                 }
 
@@ -227,7 +277,11 @@ internal static class Dashboard
             {
                 children.Add(v.Text(section.ToUpperInvariant()));
                 var cards = group.ToList();
-                children.Add(v.WrapPanel(w => cards.Select(s => Card(w, s, s.SessionId == selected?.SessionId)).ToArray()));
+                children.Add(v.WrapPanel(w => cards.Select(s =>
+                {
+                    var clicked = s;
+                    return Clickable(w, Card(w, s, s.SessionId == selected?.SessionId), () => ClickSession(sessions, state, clicked));
+                }).ToArray()));
             }
 
             return children.ToArray();
@@ -292,30 +346,34 @@ internal static class Dashboard
         ).FixedWidth(34).FixedHeight(6);
     }
 
-    static Hex1bWidget BuildList(WidgetContext<VStackWidget> ctx, List<SessionState> sessions, SessionState? selected, bool stable, int selectedSlot, int selectedOverflow)
+    static Hex1bWidget BuildList(WidgetContext<VStackWidget> ctx, List<SessionState> sessions, SessionState? selected, DashState state)
     {
         return ctx.VStack(v =>
         {
             var children = new List<Hex1bWidget>();
-            if (stable)
+            if (state.Stable)
             {
                 for (var slot = 1; slot <= 9; slot++)
                 {
                     var session = sessions.Find(s => s.Slot == slot);
-                    var mark = selectedOverflow < 0 && slot == selectedSlot ? ">" : " ";
+                    var mark = state.SelectedOverflow < 0 && slot == state.SelectedSlot ? ">" : " ";
+                    var clickedSlot = slot;
+                    var clicked = session;
                     if (session is null)
                     {
-                        children.Add(v.ThemePanel(
+                        var empty = v.ThemePanel(
                             theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.DarkGray),
-                            v.Text($"{mark} ○ [{slot}] EMPTY").Ellipsis()));
+                            v.Text($"{mark} ○ [{slot}] EMPTY").Ellipsis());
+                        children.Add(Clickable(v, empty, () => ClickSlot(sessions, state, clickedSlot, null)));
                         continue;
                     }
 
                     var label = Replay.PrimaryLabel(session);
                     var line = $"{mark} ● [{session.Slot}] {label,-8} {session.Client ?? "-",-8} {Replay.DisplayName(session)}  {Replay.SummaryLine(session)}  {Age(session)}";
-                    children.Add(v.ThemePanel(
+                    var row = v.ThemePanel(
                         theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
-                        v.Text(line).Ellipsis()));
+                        v.Text(line).Ellipsis());
+                    children.Add(Clickable(v, row, () => ClickSlot(sessions, state, clickedSlot, clicked)));
                 }
 
                 var overflow = Overflow(sessions);
@@ -325,11 +383,13 @@ internal static class Dashboard
                     for (var i = 0; i < overflow.Count; i++)
                     {
                         var session = overflow[i];
-                        var mark = i == selectedOverflow ? ">" : " ";
+                        var mark = i == state.SelectedOverflow ? ">" : " ";
                         var label = Replay.PrimaryLabel(session);
-                        children.Add(v.ThemePanel(
+                        var row = v.ThemePanel(
                             theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
-                            v.Text($"{mark} ● [--] {label,-8} {session.Client ?? "-",-8} {Replay.DisplayName(session)}  {Replay.SummaryLine(session)}  {Age(session)}").Ellipsis()));
+                            v.Text($"{mark} ● [--] {label,-8} {session.Client ?? "-",-8} {Replay.DisplayName(session)}  {Replay.SummaryLine(session)}  {Age(session)}").Ellipsis());
+                        var clicked = session;
+                        children.Add(Clickable(v, row, () => ClickSession(sessions, state, clicked)));
                     }
                 }
 
@@ -349,9 +409,11 @@ internal static class Dashboard
                 var label = Replay.PrimaryLabel(session);
                 var mark = session.SessionId == selected?.SessionId ? ">" : " ";
                 var line = $"{mark} ● [{session.Slot}] {label,-8} {session.Client ?? "-",-8} {Replay.DisplayName(session)}  {Replay.SummaryLine(session)}  {Age(session)}";
-                children.Add(v.ThemePanel(
+                var row = v.ThemePanel(
                     theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
-                    v.Text(line).Ellipsis()));
+                    v.Text(line).Ellipsis());
+                var clicked = session;
+                children.Add(Clickable(v, row, () => ClickSession(sessions, state, clicked)));
             }
 
             return children.ToArray();
@@ -402,7 +464,7 @@ internal static class Dashboard
         if (state.PaneIndex >= state.Panes.Count)
             state.PaneIndex = Math.Max(0, state.Panes.Count - 1);
 
-        return ctx.Border(v =>
+        return WithoutCardKeys(ctx, ctx.Border(v =>
         {
             var lines = new List<Hex1bWidget>
             {
@@ -417,18 +479,19 @@ internal static class Dashboard
             {
                 var pane = state.Panes[i];
                 var mark = i == state.PaneIndex ? ">" : " ";
-                lines.Add(v.Text($"{mark} {pane.Device}  {pane.Title}  pid {pane.Pid}").Ellipsis());
+                var index = i;
+                lines.Add(Clickable(v, v.Text($"{mark} {pane.Device}  {pane.Title}  pid {pane.Pid}").Ellipsis(), () => state.PaneIndex = index));
             }
 
             return lines.ToArray();
         }).Title(" panes ").InputBindings(b =>
         {
-            b.Key(Hex1bKey.Escape).Action(() => state.Picker = false, "Cancel");
-            b.Key(Hex1bKey.DownArrow).Action(() => state.PaneIndex++, "Next");
-            b.Key(Hex1bKey.UpArrow).Action(() => state.PaneIndex--, "Prev");
+            b.Key(Hex1bKey.Escape).Global().Action(() => state.Picker = false, "Cancel");
+            b.Key(Hex1bKey.DownArrow).Global().Action(() => state.PaneIndex++, "Next");
+            b.Key(Hex1bKey.UpArrow).Global().Action(() => state.PaneIndex--, "Prev");
             BindLetter(b, Hex1bKey.R, () => state.Panes = Navigation.Discover(), "Refresh");
             BindLetter(b, Hex1bKey.U, () => Navigation.Unlink(selected.SessionId), "Unlink");
-            b.Key(Hex1bKey.Enter).Action(() =>
+            b.Key(Hex1bKey.Enter).Global().Action(() =>
             {
                 if (state.PaneIndex < 0 || state.PaneIndex >= state.Panes.Count)
                     return;
@@ -439,7 +502,7 @@ internal static class Dashboard
                     Navigation.FocusGhostty(id);
                 state.Picker = false;
             }, "Confirm");
-        });
+        }));
     }
 
     static void BindBoard(InputBindingsBuilder b, List<SessionState> sessions, DashState state, SessionState? selected)
@@ -454,8 +517,8 @@ internal static class Dashboard
             var chosen = digit;
             b.Key(DigitKey(chosen)).Global().Action(() => OnDigit(sessions, state, chosen), "Slot");
         }
-        b.Key(Hex1bKey.Enter).Action(() => state.Details = !state.Details, "Details");
-        b.Key(Hex1bKey.Escape).Action(() =>
+        b.Key(Hex1bKey.Enter).Global().Action(() => state.Details = !state.Details, "Details");
+        b.Key(Hex1bKey.Escape).Global().Action(() =>
         {
             if (state.Moving)
                 state.Moving = false;
@@ -465,7 +528,7 @@ internal static class Dashboard
         BindLetter(b, Hex1bKey.V, () => state.Cards = !state.Cards, "View");
         BindLetter(b, Hex1bKey.M, () => state.Stable = !state.Stable, "Mode");
         BindLetter(b, Hex1bKey.J, () => JumpSelected(state, selected), "Jump");
-        b.Key(Hex1bKey.Spacebar).Action(() => JumpSelected(state, selected), "Jump");
+        b.Key(Hex1bKey.Spacebar).Global().Action(() => JumpSelected(state, selected), "Jump");
         BindLetter(b, Hex1bKey.D, () => new BoardStore().Defrag(), "Defrag");
         BindLetter(b, Hex1bKey.P, () =>
         {
@@ -477,6 +540,43 @@ internal static class Dashboard
             if (selected is not null)
                 OpenPicker(state, focus: false);
         }, "Link");
+    }
+
+    static Hex1bWidget Clickable<TParent>(WidgetContext<TParent> ctx, Hex1bWidget child, Action click)
+        where TParent : Hex1bWidget
+        => ctx.Interactable(_ => child).OnClick(_ => click());
+
+    static void ClickSlot(List<SessionState> sessions, DashState state, int slot, SessionState? session)
+    {
+        if (state.Moving)
+        {
+            PlaceSelected(sessions, state, slot);
+            state.Moving = false;
+            return;
+        }
+
+        SelectSlot(sessions, state, slot);
+        if (session is not null)
+            JumpSelected(state, session);
+    }
+
+    static void ClickSession(List<SessionState> sessions, DashState state, SessionState session)
+    {
+        if (session.Slot is >= 1 and <= 9)
+        {
+            ClickSlot(sessions, state, session.Slot, session);
+            return;
+        }
+
+        var overflow = Overflow(sessions);
+        var index = overflow.FindIndex(s => s.SessionId == session.SessionId);
+        if (index >= 0)
+        {
+            state.SelectedOverflow = index;
+            state.SelectedSessionId = session.SessionId;
+        }
+
+        JumpSelected(state, session);
     }
 
     static void JumpSelected(DashState state, SessionState? selected)
@@ -695,14 +795,14 @@ internal static class Dashboard
 
     static void BindLetter(InputBindingsBuilder b, Hex1bKey key, Action action, string description)
     {
-        b.Key(key).Action(action, description);
-        b.Shift().Key(key).Action(action, description);
+        b.Key(key).Global().Action(action, description);
+        b.Shift().Key(key).Global().Action(action, description);
     }
 
     static void BindLetter(InputBindingsBuilder b, Hex1bKey key, Action<InputBindingActionContext> action, string description)
     {
-        b.Key(key).Action(action, description);
-        b.Shift().Key(key).Action(action, description);
+        b.Key(key).Global().Action(action, description);
+        b.Shift().Key(key).Global().Action(action, description);
     }
 
     static string Age(SessionState session)

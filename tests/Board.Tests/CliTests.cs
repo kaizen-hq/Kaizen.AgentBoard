@@ -41,6 +41,14 @@ public class CliTests
         Assert.Contains("WORKING", capture.Stdout);
         Assert.Contains("EMPTY", capture.Stdout);
         Assert.Contains("cards · stable", capture.Stdout);
+
+        var clicked = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_CLICK"] = "3" });
+        Assert.Equal(0, clicked.ExitCode);
+        Assert.Contains("> 3  EMPTY", clicked.Stdout);
+
+        var details = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_DETAILS"] = "1" });
+        Assert.Equal(0, details.ExitCode);
+        Assert.Contains("details", details.Stdout);
     }
 
     [Fact]
@@ -502,7 +510,7 @@ public class CliTests
 
     static CliResult Emit(TempHome home, string json) => Run("emit", home.BoardHome, stdin: json);
 
-    static CliResult Run(string args, string? boardHome = null, string? stdin = null, string? home = null)
+    static CliResult Run(string args, string? boardHome = null, string? stdin = null, string? home = null, Dictionary<string, string>? env = null)
     {
         var psi = new ProcessStartInfo
         {
@@ -522,6 +530,11 @@ public class CliTests
             psi.Environment["BOARD_HOME"] = boardHome;
         if (home is not null)
             psi.Environment["HOME"] = home;
+        if (env is not null)
+        {
+            foreach (var pair in env)
+                psi.Environment[pair.Key] = pair.Value;
+        }
 
         using var process = Process.Start(psi)!;
         if (stdin is not null)

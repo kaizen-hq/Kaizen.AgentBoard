@@ -23,7 +23,8 @@ Implement the live Hex1b dashboard. Layout follows
 - Refresh as reports arrive and periodically rescan
 - Show session, attention, working, and review counts as space allows
 - Preserve selection by session
-- A click acts on the session displayed when the operator selected it
+- A click jumps to the session displayed on that card or row
+- Enter still opens Details
 - Details show task, project, latest report, progress, questions,
   recommendations, permissions, identifiers, update time, and navigation
 - Codex conversation name comes from the local session index by exact thread
