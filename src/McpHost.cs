@@ -15,7 +15,8 @@ internal static class McpHost
         store.AssignSlot(SessionId);
 
         var builder = Host.CreateApplicationBuilder(args);
-        builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Warning);
         builder.Services
             .AddMcpServer()
             .WithStdioServerTransport()

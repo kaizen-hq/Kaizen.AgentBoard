@@ -240,7 +240,7 @@ internal static class BoardApp
         }
 
         foreach (var pane in panes)
-            Console.WriteLine($"{pane.Device}\t{pane.Title}\t{pane.Pid}");
+            Console.WriteLine($"{pane.Device}\t{pane.Title}\t{pane.Pid}\t{pane.TerminalId}");
         return 0;
     }
 }

@@ -67,18 +67,29 @@ internal static class Dashboard
             });
         }
 
+        if (!string.IsNullOrWhiteSpace(state.SelectedSessionId))
+        {
+            var keep = sessions.FindIndex(s => s.SessionId == state.SelectedSessionId);
+            if (keep >= 0)
+                state.Selected = keep;
+        }
+
         if (state.Selected >= sessions.Count)
             state.Selected = sessions.Count - 1;
         if (state.Selected < 0)
             state.Selected = 0;
 
         var selected = sessions[state.Selected];
+        state.SelectedSessionId = selected.SessionId;
+
+        if (state.Picker)
+            return BuildPicker(ctx, state, selected);
         var need = view.Sessions.Count(s => Replay.Section(s) == "Needs You");
         var working = view.Sessions.Count(s => Replay.PrimaryLabel(s) == "WORKING");
         var ready = view.Sessions.Count(s => Replay.PrimaryLabel(s) == "READY");
         var header = $"AGENT BOARD   {need} need you · {working} working · {ready} ready   {(state.Cards ? "cards" : "list")} · {(state.Stable ? "stable" : "missions")}";
 
-        var lines = new List<string> { header, "V cards/list   M stable/missions   N next   J jump   Enter details   Q quit" };
+        var lines = new List<string> { header, "V cards/list   M stable/missions   N next   J jump   D discover   L link   Enter details   Q quit" };
         if (state.Stable && need > 0)
         {
             var strip = string.Join("   ", view.Sessions
@@ -153,8 +164,86 @@ internal static class Dashboard
             b.Key(Hex1bKey.M).Action(() => state.Stable = !state.Stable, "Mode");
             b.Key(Hex1bKey.N).Action(() => CycleNeed(sessions, state), "Needs you");
             b.Key(Hex1bKey.J).Action(() => Navigation.JumpSession(selected), "Jump");
+            b.Key(Hex1bKey.Spacebar).Action(() => Navigation.JumpSession(selected), "Jump");
+            b.Key(Hex1bKey.D).Action(() =>
+            {
+                state.Panes = Navigation.Discover();
+                state.Picker = true;
+                state.LinkOnConfirm = false;
+                state.PaneIndex = 0;
+            }, "Discover");
+            b.Key(Hex1bKey.L).Action(() =>
+            {
+                state.Panes = Navigation.Discover();
+                state.Picker = true;
+                state.LinkOnConfirm = true;
+                state.PaneIndex = 0;
+            }, "Link");
+            for (var slot = 1; slot <= 9; slot++)
+            {
+                var chosen = slot;
+                b.Key(DigitKey(chosen)).Action(() =>
+                {
+                    var index = sessions.FindIndex(s => s.Slot == chosen);
+                    if (index >= 0)
+                        state.Selected = index;
+                }, "Slot");
+            }
         });
     }
+
+    static Hex1bWidget BuildPicker(RootContext ctx, DashState state, SessionState selected)
+    {
+        if (state.PaneIndex >= state.Panes.Count)
+            state.PaneIndex = Math.Max(0, state.Panes.Count - 1);
+        var lines = new List<string>
+        {
+            state.LinkOnConfirm ? $"Link slot {selected.Slot} to a Ghostty pane" : "Ghostty panes",
+            "Enter confirm   Esc cancel   U unlink   R refresh"
+        };
+        if (state.Panes.Count == 0)
+            lines.Add("No Ghostty panes found. Switch manually.");
+        for (var i = 0; i < state.Panes.Count; i++)
+        {
+            var pane = state.Panes[i];
+            var mark = i == state.PaneIndex ? ">" : " ";
+            lines.Add($"{mark} {pane.Device}  {pane.Title}  pid {pane.Pid}");
+        }
+
+        var children = lines.Select(line => ctx.Text(line)).ToArray();
+        return ctx.VStack(_ => children).InputBindings(b =>
+        {
+            b.Key(Hex1bKey.Escape).Action(() => state.Picker = false, "Cancel");
+            b.Key(Hex1bKey.DownArrow).Action(() => state.PaneIndex++, "Next");
+            b.Key(Hex1bKey.UpArrow).Action(() => state.PaneIndex--, "Prev");
+            b.Key(Hex1bKey.R).Action(() => state.Panes = Navigation.Discover(), "Refresh");
+            b.Key(Hex1bKey.U).Action(() => Navigation.Unlink(selected.SessionId), "Unlink");
+            b.Key(Hex1bKey.Enter).Action(() =>
+            {
+                if (state.PaneIndex < 0 || state.PaneIndex >= state.Panes.Count)
+                    return;
+                var pane = state.Panes[state.PaneIndex];
+                if (state.LinkOnConfirm && !Navigation.Link(selected.SessionId, pane))
+                    return;
+                if (pane.TerminalId is { } id)
+                    Navigation.FocusGhostty(id);
+                state.Picker = false;
+            }, "Confirm");
+        });
+    }
+
+    static Hex1bKey DigitKey(int slot) => slot switch
+    {
+        1 => Hex1bKey.D1,
+        2 => Hex1bKey.D2,
+        3 => Hex1bKey.D3,
+        4 => Hex1bKey.D4,
+        5 => Hex1bKey.D5,
+        6 => Hex1bKey.D6,
+        7 => Hex1bKey.D7,
+        8 => Hex1bKey.D8,
+        _ => Hex1bKey.D9
+    };
 
     static List<SessionState> Order(List<SessionState> sessions, bool stable)
     {
@@ -218,6 +307,11 @@ internal static class Dashboard
         public bool Cards = true;
         public bool Stable = true;
         public bool Details;
+        public bool Picker;
+        public bool LinkOnConfirm;
         public int Selected;
+        public int PaneIndex;
+        public string? SelectedSessionId;
+        public List<DetectedPane> Panes = [];
     }
 }

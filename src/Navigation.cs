@@ -6,6 +6,9 @@ internal sealed class DetectedPane
     public string Device { get; set; } = "";
     public string Title { get; set; } = "";
     public string? TerminalId { get; set; }
+    public string? WindowId { get; set; }
+    public string? TabId { get; set; }
+    public string? WorkingDirectory { get; set; }
     public int Pid { get; set; }
 }
 
@@ -20,30 +23,49 @@ internal static class Navigation
         try
         {
             var script = """
-                tell application "System Events"
-                  if not (exists process "Ghostty") then return ""
-                end tell
                 tell application "Ghostty"
                   set out to ""
                   repeat with w in windows
+                    set wid to id of w as text
                     repeat with t in tabs of w
-                      try
-                        set out to out & (id of t as text) & tab & (name of t as text) & linefeed
-                      end try
+                      set tabId to id of t as text
+                      repeat with term in terminals of t
+                        set termId to id of term as text
+                        set termName to name of term as text
+                        set termCwd to ""
+                        set termPid to "0"
+                        set termTty to termId
+                        try
+                          set termCwd to working directory of term as text
+                        end try
+                        try
+                          set termPid to pid of term as text
+                        end try
+                        try
+                          set termTty to tty of term as text
+                        end try
+                        set out to out & wid & "||" & tabId & "||" & termId & "||" & termName & "||" & termCwd & "||" & termPid & "||" & termTty & linefeed
+                      end repeat
                     end repeat
                   end repeat
                   return out
                 end tell
                 """;
             var output = Osascript(script);
-            foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            foreach (var line in output.Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                var parts = line.Split('\t');
+                var parts = line.Split("||");
+                if (parts.Length < 3)
+                    continue;
                 panes.Add(new DetectedPane
                 {
-                    TerminalId = parts[0],
-                    Title = parts.Length > 1 ? parts[1] : parts[0],
-                    Device = parts[0]
+                    WindowId = parts[0],
+                    TabId = parts[1],
+                    TerminalId = parts[2],
+                    Title = parts.Length > 3 ? parts[3] : parts[2],
+                    WorkingDirectory = parts.Length > 4 ? parts[4] : null,
+                    Pid = parts.Length > 5 && int.TryParse(parts[5], out var pid) ? pid : 0,
+                    Device = parts.Length > 6 && !string.IsNullOrWhiteSpace(parts[6]) ? parts[6] : parts[2]
                 });
             }
         }
@@ -70,8 +92,22 @@ internal static class Navigation
 
     public static int JumpSession(SessionState session)
     {
+        var panes = Discover();
         if (session.Destination is { Host: "ghostty", TerminalId: { } terminalId })
         {
+            var live = panes.FirstOrDefault(p => p.TerminalId == terminalId);
+            if (live is null)
+            {
+                Console.Error.WriteLine("Board declined the stale destination and left the request open.");
+                return 1;
+            }
+
+            if (session.Destination.Pid is int savedPid && savedPid > 0 && live.Pid > 0 && live.Pid != savedPid)
+            {
+                Console.Error.WriteLine("Board declined the stale destination and left the request open.");
+                return 1;
+            }
+
             if (FocusGhostty(terminalId))
             {
                 Console.WriteLine($"focused slot {session.Slot}");
@@ -79,11 +115,12 @@ internal static class Navigation
             }
         }
 
-        var panes = Discover();
         var name = session.Name ?? session.Task;
         if (!string.IsNullOrWhiteSpace(name))
         {
-            var matches = panes.Where(p => p.Title.StartsWith(name, StringComparison.Ordinal)).ToList();
+            var matches = panes.Where(p =>
+                p.Title.StartsWith(name, StringComparison.Ordinal) ||
+                (!string.IsNullOrWhiteSpace(session.SessionId) && p.Title.Contains(session.SessionId, StringComparison.Ordinal))).ToList();
             if (matches.Count == 1 && matches[0].TerminalId is { } id && FocusGhostty(id))
             {
                 Console.WriteLine($"focused slot {session.Slot}");
@@ -107,21 +144,21 @@ internal static class Navigation
             return false;
         try
         {
+            var before = Discover();
+            if (!before.Any(p => p.TerminalId == terminalId))
+                return false;
+
             var script = $"""
                 tell application "Ghostty"
-                  repeat with w in windows
-                    repeat with t in tabs of w
-                      if (id of t as text) is "{Escape(terminalId)}" then
-                        activate
-                        set index of w to 1
-                        return "ok"
-                      end if
-                    end repeat
-                  end repeat
+                  focus (terminal id "{Escape(terminalId)}")
+                  return "ok"
                 end tell
-                return ""
                 """;
-            return Osascript(script).Contains("ok", StringComparison.Ordinal);
+            if (!Osascript(script).Contains("ok", StringComparison.Ordinal))
+                return false;
+
+            var after = Discover();
+            return after.Any(p => p.TerminalId == terminalId);
         }
         catch
         {
@@ -131,20 +168,30 @@ internal static class Navigation
 
     public static bool Link(string sessionId, DetectedPane pane)
     {
-        var live = Discover();
-        if (!live.Any(p => p.TerminalId == pane.TerminalId && p.Title == pane.Title))
+        var live = Discover().FirstOrDefault(p => p.TerminalId == pane.TerminalId);
+        if (live is null)
             return false;
         var store = new BoardStore();
         var locations = store.ReadLocations();
         locations.Locations[sessionId] = new SavedLocation
         {
             Host = "ghostty",
-            Device = pane.Device,
-            TerminalId = pane.TerminalId,
+            Device = live.Device,
+            TerminalId = live.TerminalId,
+            Pid = live.Pid,
             Title = null
         };
         store.WriteLocations(locations);
         return true;
+    }
+
+    public static bool Unlink(string sessionId)
+    {
+        var store = new BoardStore();
+        var locations = store.ReadLocations();
+        var removed = locations.Locations.Remove(sessionId);
+        store.WriteLocations(locations);
+        return removed;
     }
 
     static string Osascript(string script)
@@ -160,7 +207,10 @@ internal static class Navigation
         psi.ArgumentList.Add(script);
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("osascript failed");
         var output = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
         process.WaitForExit();
+        if (process.ExitCode != 0 && string.IsNullOrWhiteSpace(output))
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "osascript failed" : error.Trim());
         return output.Trim();
     }
 

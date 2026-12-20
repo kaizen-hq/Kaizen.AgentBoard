@@ -136,6 +136,30 @@ public class CliTests
         Assert.Equal(firstCount, Count(text, "hook claude"));
     }
 
+    [Fact]
+    public void Grok_setup_preview_and_apply_preserve_existing_mcp()
+    {
+        using var home = new TempHome();
+        var config = Path.Combine(home.Home, ".grok", "config.toml");
+        Directory.CreateDirectory(Path.GetDirectoryName(config)!);
+        File.WriteAllText(config, """
+            [mcp_servers.other]
+            command = "other-server"
+            """);
+
+        var preview = Run("setup grok", home.BoardHome, home: home.Home);
+        Assert.Equal(0, preview.ExitCode);
+        Assert.Contains("Preview only", preview.Stdout);
+        Assert.DoesNotContain("mcp_servers.board", File.ReadAllText(config));
+
+        Assert.Equal(0, Run("setup grok --apply", home.BoardHome, home: home.Home).ExitCode);
+        Assert.Equal(0, Run("setup grok --apply", home.BoardHome, home: home.Home).ExitCode);
+        var text = File.ReadAllText(config);
+        Assert.Contains("other-server", text);
+        Assert.Contains("board", text);
+        Assert.True(File.Exists(Path.Combine(home.Home, ".grok", "hooks", "board.json")));
+    }
+
     static string State(TempHome home)
     {
         var json = Run("list --json", home.BoardHome);

@@ -1,0 +1,46 @@
+# Verification
+
+**Date:** December 19, 2026  
+**Machine:** macOS Apple silicon  
+**SDK:** .NET 11.0.101
+
+## Automated
+
+`dotnet test Board.slnx` covers:
+
+- two sessions with the same name and folder keep stable slots
+- only the requester needs attention
+- blocking question → follow-up → same request returns once
+- emit retry is idempotent
+- invalid event kinds fail
+- `board run` preserves the child exit status
+- hook parse failures exit 0
+- Claude SessionStart records a working session
+- Claude and Grok setup preview writes nothing
+- applying setup twice keeps existing handlers and MCP servers
+
+## Live on this Mac
+
+- `board --help` on the Native AOT `osx-arm64` publish
+- MCP `initialize`, `tools/list`, `check_in`, and `request_attention`
+- `board discover` found four Ghostty splits, including Claude Code and Grok
+- Hex1b native library `libhex1binterop.dylib` sits beside the published
+  executable
+
+## Not verified here
+
+- Live Ghostty `focus` / jump, to avoid stealing the operator's current pane
+- Interactive dashboard rendering in a dedicated Board terminal
+- Linux and Windows publishes
+- cmux
+- Codex setup apply against the real `~/.codex` profile
+
+Ghostty scripting needs macOS Automation permission the first time Board
+talks to Ghostty.
+
+Native AOT publish on this Mac needed Homebrew OpenSSL on the linker path:
+
+```sh
+export LIBRARY_PATH="/opt/homebrew/opt/openssl@3/lib:/opt/homebrew/lib"
+dotnet publish src/Board.csproj -c Release -r osx-arm64 --self-contained -o artifacts/osx-arm64
+```
