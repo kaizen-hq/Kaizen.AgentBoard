@@ -687,8 +687,10 @@ internal static partial class Dashboard
         {
             var wide = state.LayoutWidth >= 50;
             var logo = wide ? KaizenLogo.Wordmark.Value : KaizenLogo.Monogram.Value;
-            var width = wide ? 42 : 8;
-            var height = wide ? 4 : 4;
+            // Four rows high, and as many columns as keep the image's shape for this terminal's cells.
+            var height = 4;
+            var shape = TerminalCell.Shape();
+            var width = Math.Max(1, (int)Math.Round(height * shape * logo.Width / logo.Height));
             return ctx.KgpImage(
                 logo.Rgba,
                 logo.Width,
@@ -709,7 +711,7 @@ internal static partial class Dashboard
                         f.Text("")
                     ]),
                 width,
-                height).Fit();
+                height);
         }
         catch (Exception)
         {
