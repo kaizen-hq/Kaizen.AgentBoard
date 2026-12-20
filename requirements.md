@@ -1,0 +1,275 @@
+# Agent Board requirements
+
+**Current behavior · December 19, 2026 · Local build `da9a474`**
+
+Agent Board lets one person dedicate a terminal to monitoring multiple
+agents on the same computer. The operator can see who needs a decision,
+what is running and what is ready to review, then return to the right
+terminal to respond. Each agent can keep using its own client and shell.
+
+For example, several agents can work in the same directory across
+different windows, tabs and splits. When one asks a blocking question,
+its row moves to **Needs You**. The operator presses **N** to jump to
+the waiting agent, answers in that pane and sees work resume on Board.
+
+## 1. Operate locally
+
+- Run `board` in an interactive terminal to open the live dashboard.
+  On an empty board, show how to connect a client or send a first report.
+  When input or output is redirected, print a plain snapshot and exit.
+  List commands and arguments with `board --help`.
+- Accept reports whether the dashboard is open or closed. Rebuild the
+  current view on startup. No central service, network listener, account
+  or remote repository is required by Board.
+- Allow independent sessions to report concurrently, including several
+  sessions from the same client in the same directory. Starting an agent
+  through Board is optional.
+- Keep reporting, viewing and terminal focus independent. A client can
+  report without a known pane. A discovered pane can be reachable before
+  the agent reports anything. An unsupported terminal still gets the
+  dashboard and manual navigation hints.
+
+## 2. Collect reports and identify sessions
+
+The [v1 reporting protocol](protocol.md) is the common contract for scripts,
+client hooks and the Model Context Protocol (MCP) server. An event describes
+one observation for one session. Work, open questions and a terminal
+destination can coexist in that session.
+
+Each event identifies the session (`sessionId`), observation (`eventId`),
+time (`at`), source (`via`), protocol version (`v`) and event type (`kind`).
+The type determines which fields belong in `data`. For scripts, `board emit`
+supplies missing version, event ID, timestamp and source. It can take the
+session ID from `BOARD_SESSION_ID`. Reject unsupported versions and event
+types before writing to disk.
+
+| Entry point | Required behavior |
+| --- | --- |
+| `board emit` | Read one JSON event from standard input. Return its event ID on first write. Accept a retry of the same session and event ID without a second write. Reject invalid input with a diagnostic. |
+| `board hook <client>` | Passively translate one supported hook from `codex`, `claude` or `grok`. Observe lifecycle, user prompts, subagents, tools and permission or notification events where available. Ignore unknown or unusable observations. Reporting failures must leave the client free to continue. |
+| `board mcp` | Serve six reporting tools over standard input and output. Return session and event IDs so callers can correlate reports. Support `--session <id>` as a stable fallback. |
+| `board run -- <command> [args...]` | Launch the requested child with a fresh `BOARD_SESSION_ID` and capture a local destination when possible. Preserve the arguments, working directory, terminal streams and child exit status. The launcher creates no task reports by itself. |
+| `board list` and `board list --json` | Return the current sessions in slot order as plain text or a versioned JSON snapshot. Include the underlying requests, progress, outcome and available destination in JSON. |
+
+### What agents report
+
+- `check_in` names the assignment. `update_status` reports a milestone
+  and can mark a specific question resolved.
+- `set_progress` reports a nonnegative current value and optional units.
+  A supplied total must be positive and at least as large as the current
+  value.
+- `request_attention` records the exact question, whether it blocks work
+  and any recommendation. It returns a request ID without waiting for
+  the operator's answer.
+- `complete` reports success or failure with a summary. `check_out` closes
+  the session. Disconnecting the MCP server alone leaves the session
+  unchanged.
+
+Hooks alone cannot supply the agent's intended task or exact question.
+A script can report the same facts through `emit`.
+
+### Which session owns a report
+
+- Use an opaque session ID for identity. Never combine reporting sessions
+  based on a shared project, label, terminal title or MCP connection.
+  Assign a stable positive slot number and preserve it through reordering,
+  reconnection and Board restarts.
+- Match Codex per-call thread metadata, the Claude Code session ID and
+  Grok Build session metadata to their respective hook identities. When
+  Grok omits the identity, use the exact Board tool receipt from its hook
+  to associate that call and any resolution. Unmatched calls can appear
+  separately.
+- For a generic MCP client, use the explicit fallback session ID, then
+  `BOARD_SESSION_ID`, then a new ID for the server process. Independent
+  sessions need distinct IDs.
+- Keep identified subagents on separate rows with their parent reference.
+  A child stopping must not close the parent. Show the parent slot
+  for an unnamed child when the parent is known.
+
+## 3. Show who needs attention
+
+Use **one primary state per row**. Choose the first applicable condition
+below. Keep the underlying work, requests and outcome available in Details.
+
+| Condition, in priority order | Row label | Section |
+| --- | --- | --- |
+| Current blocking question | BLOCKED | Needs You |
+| Current nonblocking question or input notification | QUESTION | Needs You |
+| Pending permission observation or permission notification | APPROVAL | Needs You |
+| Reported failure | FAILED | Needs You |
+| Reported completion | READY | Ready for Review |
+| Closed session without a higher-priority state | ENDED | Ended |
+| Work in progress | WORKING | Working |
+| Discovered process without a report | DETECTED | Other Sessions |
+| Open session with no other current state | IDLE | Other Sessions |
+
+Show **Needs You** first, followed by **Working**, **Ready for Review**,
+**Other Sessions** and **Ended**. Within Needs You, sort blocked sessions
+first, then approvals, questions and failures. Break ties by slot. The
+command-line snapshots call the dashboard's READY state `review`.
+
+### When a question stops blocking work
+
+1. Track each question by session and request ID. Keep the question,
+   recommendation and measured progress together. A new request ID can
+   coexist with other requests in the same session.
+2. A later user prompt (`turn.started`, including a follow-up in the
+   same turn) or successful task completion (`task.completed`) moves
+   existing blockers to **Earlier questions (unresolved)** in Details.
+   Show current work or the result. Exclude those older requests from
+   the summary, elapsed wait time, attention count and **N** navigation.
+3. Preserve the request ID and original blocking flag. The JSON snapshot
+   marks the older request with `earlier: true`. If the agent asks again
+   using the same ID, make it current and restart its wait time. Editing
+   an already current request keeps its original wait time.
+4. Only a matching `attention.resolved` removes a request. An agent can
+   send it by passing `resolvedRequestId` to `update_status`. Nonblocking
+   questions stay current across prompts and task completion.
+5. Progress, tool activity, a click, a turn ending, task failure, shutdown
+   or reopening alone must leave a current blocker visible.
+
+### Permissions and work status
+
+A permission observation is provisional because the client may handle it
+automatically. Clear the matching approval when its tool finishes. Clear
+approvals for a turn when it ends, and all approvals when the session
+closes. A tool denial or failure updates the message. It does not by
+itself fail the task or resolve an explicit question.
+
+Changing the current task or checking in with a task after an outcome
+resets the old progress and message. A late stop for another identified
+turn cannot stop the current turn. Closing a session preserves outstanding
+requests and the reported outcome. Silence alone establishes neither
+success nor failure.
+
+## 4. Use the dashboard
+
+- Refresh as reports arrive and periodically rescan for missed changes.
+  Show session, attention, working and review counts as space allows.
+  Preserve selection by session as rows move. A click must act on the
+  session displayed when the operator selected it.
+- Show the slot, status, name, client, relevant question or summary,
+  progress and age. Measure age from the primary question, the first
+  pending approval or the last report, in that order. Adapt to resizing
+  and narrow terminals. Use readable text labels with or without color.
+  Restore terminal input and display settings on exit.
+- Show the selected session's task, project, latest report, progress,
+  questions, recommendations, permissions, identifiers, update time and
+  navigation information in scrollable Details when available.
+- For Codex, use the conversation name from the local session index
+  matched by exact thread ID. Pick up `/rename` without a restart.
+  Show a different check-in label in Details. Fall back to the reported
+  name, project, client or session ID when a conversation name is missing.
+  Label an unmatched detected pane by device.
+
+| Operator action | Control |
+| --- | --- |
+| Select a row or scroll Details | ↑ and ↓, wheel, Page Up/Down, Home/End |
+| Open Details or return | Enter or Esc |
+| Jump to a session | Click a row, press **J** or Space, use **1–9** by slot number, or run `board jump <slot>` for any slot |
+| Cycle through sessions in Needs You | **N** |
+| Discover or link a Ghostty pane on macOS | **D** or **L** |
+| Exit the dashboard | **Q** or Ctrl+C |
+
+## 5. Return to the correct terminal
+
+**Jump targets an existing pane.** Never type into an agent's terminal, approve
+a tool or answer a question. Recheck the destination at jump time. If
+Board cannot verify a unique target, offer a choice where supported or
+explain how to switch manually. Report focus success only after confirmation.
+
+### Ghostty on macOS
+
+- **Discovery.** Use **D** or `board discover` to find supported foreground
+  jobs across windows, tabs and splits. Use process and terminal metadata.
+  Rescan after starting new agents. A verified registration for the same
+  job can take over a detected slot.
+- **Jump.** Prefer a valid saved link or registration. Check the device,
+  foreground process, process start time and available terminal ID. For
+  a Codex thread without a usable Ghostty destination, try a unique live
+  thread ID, then an exact, unique leading conversation name. Reject
+  conflicting IDs and ambiguous matches. See the supported
+  [title formats](setup.md#jump-to-an-existing-codex-conversation).
+- **Temporary grouping.** When a detected Codex job and unbound reporting
+  thread could be duplicates, periodically check live titles. Group only
+  a unique match to the exact detected job and pane. Count the conversation
+  once and show the detected slot and device in Details. Restore a separate
+  row for a still-running job if the match is lost. This leaves the stored
+  slots, links and command-line snapshots intact.
+- **Manual linking.** Let the operator stay in Board, browse live panes by
+  window, tab, title and device, and select with arrows or a click. A
+  unique explicit `codex resume` ID may suggest a pane. Require **Enter**
+  to confirm a new link. Recheck ownership and reject a changed target.
+  **L** links an open reporting session without moving focus. The Jump
+  picker links and focuses it. **Esc** cancels and **U** removes a saved
+  link from the picker. **R** refreshes the list. **S** lets the operator
+  visit a pane and return to confirm it. An ended Codex session can jump
+  once to a live pane without reopening the session or saving a new link.
+
+### Other hosts
+
+cmux uses its own local socket. Verify the foreground job and the
+workspace and surface pair, select the workspace, focus the surface
+and confirm both IDs. Never route a cmux target through standalone
+Ghostty. Other hosts retain manual navigation.
+
+## 6. Configure clients and protect local data
+
+- `board setup <client>` previews user-level hook and MCP changes for
+  one client without writing files. Show the target paths and commands.
+  Only `--apply` writes the changes. Use the published executable's absolute
+  path. Preserve unrelated settings, existing handlers, permissions and
+  hook trust. Repeating the same setup must avoid duplicate entries.
+- Stop on conflicting or invalid configuration, unsafe file replacement
+  or a detected concurrent edit. If a later write fails, restore earlier
+  writes where safe. Report any file that needs manual recovery.
+  [Manual setup and removal](setup.md) remain available. Start or resume
+  the client in a new process to load changes. Earlier activity cannot be
+  recovered from hooks that were absent.
+- Store events, slot assignments and terminal locations separately under
+  the user's local application data directory. Support an absolute
+  `BOARD_HOME` shared by participating processes for an isolated store.
+  Restrict newly created store files and directories to their owner on
+  Unix. Reports persist until the user removes them.
+- Publish complete event files atomically. Replay by timestamp and then
+  event ID, deduplicating within a session. Skip malformed stored reports
+  with a diagnostic and continue showing valid sessions.
+- Keep only recognized fields. Sanitize display text. Discard raw hook
+  payloads, prompts, tool inputs and outputs. Never read terminal contents
+  or conversation transcripts, or accept a destination or command from
+  a report. Use live titles and inferred conversation names only in memory.
+  Never copy them into events, saved bindings or shell snapshots.
+- Treat the store as private to one operating-system user. Other processes
+  running as that user can read or change it. Agents and scripts must
+  keep secrets and sensitive data out of free-text reports.
+
+## 7. Build and support boundaries
+
+The [file-based application](../board.cs) uses C# 15, .NET 11, Hex1b,
+the MCP C# SDK and Tomlyn. Publish Native AOT builds per operating system
+and CPU. Keep the matching Hex1b native library beside the executable
+for interactive use. [Build instructions](../README.md#build-from-source)
+and [verification evidence](verification.md) cover the exact packages.
+
+| Target or integration | Current evidence |
+| --- | --- |
+| macOS on Apple silicon | Native build and dashboard exercised. Real Ghostty discovery, grouping and focus verified. Ghostty scripting may need macOS Automation access. |
+| Linux ARM64 and x64 | Native packages exercised in Linux containers. x64 ran under emulation. Standalone Ghostty focus is macOS-specific. |
+| Windows | A planned `board.exe` target. Packaging, terminal behavior and focus remain unverified. |
+| cmux | Adapter tested against a simulated socket. Live focus remains unverified. |
+| Codex CLI, Claude Code and Grok Build | Hook and MCP adapters implemented. Local client tests used disposable profiles and scripted model replies. Actual reporting depends on client configuration and agent participation. |
+
+The [roadmap](../plans/README.md) tracks additional terminals and clients,
+expandable subagent trees, history and search, inactivity detection,
+desktop alerts, replies from Board and remote agents. Those features
+are outside the current requirements.
+
+## 8. Acceptance examples
+
+| Scenario | Expected result | Checks |
+| --- | --- | --- |
+| Two agents use the same name and folder. One asks a question while Board is closed. | On reopening, Board shows two stable slots. Only the requester needs attention. | [Codex](../tests/codex_smoke.py), [concurrency](../tests/cli.py) |
+| An agent asks a blocking question, receives a follow-up, then asks again. | The row moves from BLOCKED to WORKING and back to BLOCKED. The same request appears once. | [Replay](../tests/Core.cs), [dashboard](../tests/dashboard.py) |
+| Two matched Ghostty panes acquire the same title and no distinct thread IDs remain visible. | Both detections return. Jump asks the operator to choose. Cancelling preserves focus. | [Live Ghostty test](../tests/ghostty_codex.py) |
+| A terminal job exits or a cmux surface changes workspace. | Board declines the stale destination and leaves the request open. | [Navigation](../tests/navigation.py), [cmux](../tests/cmux.py) |
+| A client already has hooks and another MCP server. | Preview changes nothing. Applying twice preserves those entries and adds Board once. | [Setup](../tests/setup.py) |
