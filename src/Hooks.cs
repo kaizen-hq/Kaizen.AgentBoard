@@ -51,6 +51,7 @@ internal static class Hooks
             var store = new BoardStore();
             store.TryWriteEvent(ev, out _);
             store.AssignSlot(ev.SessionId);
+            BindBoardReceipt(store, ev.SessionId, root);
         }
 
         return 0;
@@ -130,6 +131,78 @@ internal static class Hooks
             return grok;
 
         return ReceiptSession(root);
+    }
+
+    static void BindBoardReceipt(BoardStore store, string sessionId, JsonElement root)
+    {
+        var tool = Str(root, "tool_name") ?? Str(root, "toolName") ?? "";
+        if (!IsBoardTool(tool))
+            return;
+
+        var receipt = ToolResponseText(root);
+        if (string.IsNullOrWhiteSpace(receipt))
+            return;
+
+        foreach (var token in receipt.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var id = TextSafe.Id(token);
+            if (id.Length < 8)
+                continue;
+            if (EventExists(store, id))
+                store.BindEvent(id, sessionId);
+        }
+    }
+
+    static bool IsBoardTool(string name) =>
+        name.Contains("check_in", StringComparison.Ordinal)
+        || name.Contains("update_status", StringComparison.Ordinal)
+        || name.Contains("set_progress", StringComparison.Ordinal)
+        || name.Contains("request_attention", StringComparison.Ordinal)
+        || name.Contains("complete", StringComparison.Ordinal)
+        || name.Contains("check_out", StringComparison.Ordinal);
+
+    static bool EventExists(BoardStore store, string eventId)
+    {
+        if (!Directory.Exists(store.EventsDir))
+            return false;
+        foreach (var dir in Directory.EnumerateDirectories(store.EventsDir))
+        {
+            if (File.Exists(Path.Combine(dir, eventId + ".json")))
+                return true;
+        }
+
+        return false;
+    }
+
+    static string? ToolResponseText(JsonElement root)
+    {
+        foreach (var name in new[] { "tool_response", "toolResponse", "toolResult", "tool_result", "tool_output", "result_json" })
+        {
+            if (!root.TryGetProperty(name, out var value))
+                continue;
+            var text = Flatten(value);
+            if (!string.IsNullOrWhiteSpace(text))
+                return text;
+        }
+
+        return null;
+    }
+
+    static string? Flatten(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString(),
+        JsonValueKind.Object => FlattenObject(value),
+        JsonValueKind.Array => string.Join(" ", value.EnumerateArray().Select(Flatten).Where(s => !string.IsNullOrWhiteSpace(s))),
+        _ => value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? null : value.GetRawText()
+    };
+
+    static string? FlattenObject(JsonElement value)
+    {
+        if (value.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
+            return text.GetString();
+        if (value.TryGetProperty("content", out var content))
+            return Flatten(content);
+        return value.GetRawText();
     }
 
     static string? ReceiptSession(JsonElement root)

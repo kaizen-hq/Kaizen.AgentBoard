@@ -190,6 +190,43 @@ public class CliTests
     }
 
     [Fact]
+    public void Grok_hook_receipt_binds_mcp_report_to_the_calling_session()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"grok-1","eventId":"g1","kind":"session.started","data":{"client":"grok"}}""");
+        var mcp = Emit(home, """{"sessionId":"mcp-process","eventId":"mcp1","via":"mcp","kind":"check_in","data":{"task":"same work","client":"mcp"}}""");
+        Assert.Equal(0, mcp.ExitCode);
+
+        var hook = Run("hook grok", home.BoardHome, stdin: """
+            {"sessionId":"grok-1","hook_event_name":"PostToolUse","tool_name":"board__check_in","tool_response":"mcp-process mcp1"}
+            """);
+        Assert.Equal(0, hook.ExitCode);
+
+        var json = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var sessions = doc.RootElement.GetProperty("sessions");
+        Assert.Equal(1, sessions.GetArrayLength());
+        Assert.Equal("grok-1", sessions[0].GetProperty("sessionId").GetString());
+        Assert.Equal("same work", sessions[0].GetProperty("task").GetString());
+        Assert.Equal("grok", sessions[0].GetProperty("client").GetString());
+    }
+
+    [Fact]
+    public void Nearby_board_tool_hook_pairs_an_unmatched_mcp_report()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"grok-1","eventId":"g1","at":"2026-12-19T18:00:00Z","kind":"tool.started","data":{"client":"grok","toolName":"board__check_in"}}""");
+        Emit(home, """{"sessionId":"mcp-process","eventId":"mcp1","at":"2026-12-19T18:00:00.200Z","via":"mcp","kind":"check_in","data":{"task":"same work","client":"mcp"}}""");
+
+        var json = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var sessions = doc.RootElement.GetProperty("sessions");
+        Assert.Equal(1, sessions.GetArrayLength());
+        Assert.Equal("grok-1", sessions[0].GetProperty("sessionId").GetString());
+        Assert.Equal("same work", sessions[0].GetProperty("task").GetString());
+    }
+
+    [Fact]
     public void Setup_preview_writes_nothing_and_apply_is_idempotent()
     {
         using var home = new TempHome();

@@ -46,6 +46,11 @@ internal sealed class LocationFile
     public Dictionary<string, SavedLocation> Locations { get; set; } = new(StringComparer.Ordinal);
 }
 
+internal sealed class AliasFile
+{
+    public Dictionary<string, string> Events { get; set; } = new(StringComparer.Ordinal);
+}
+
 internal sealed class SavedLocation
 {
     public string Host { get; set; } = "";

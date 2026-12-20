@@ -14,6 +14,7 @@ internal sealed class BoardStore
     public string EventsDir => Path.Combine(Root, "events");
     public string SlotsPath => Path.Combine(Root, "slots", "slots.json");
     public string LocationsPath => Path.Combine(Root, "locations", "locations.json");
+    public string AliasesPath => Path.Combine(Root, "aliases.json");
     public string UiPath => Path.Combine(Root, "ui.json");
 
     public static string ResolveRoot()
@@ -160,6 +161,29 @@ internal sealed class BoardStore
 
     public void WriteLocations(LocationFile locations) =>
         WriteAtomic(LocationsPath, BoardJson.Serialize(locations));
+
+    public AliasFile ReadAliases()
+    {
+        try
+        {
+            if (File.Exists(AliasesPath))
+                return BoardJson.Deserialize<AliasFile>(File.ReadAllText(AliasesPath)) ?? new AliasFile();
+        }
+        catch
+        {
+        }
+
+        return new AliasFile();
+    }
+
+    public void BindEvent(string eventId, string sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(eventId) || string.IsNullOrWhiteSpace(sessionId))
+            return;
+        var aliases = ReadAliases();
+        aliases.Events[eventId] = sessionId;
+        WriteAtomic(AliasesPath, BoardJson.Serialize(aliases));
+    }
 
     public UiPrefs ReadUi()
     {

@@ -20,6 +20,8 @@
 - a late turn end does not stop the current turn
 - a missing Claude session file ends an orphaned Claude card
 - ended sessions leave the live list and can return in the same slot
+- a Grok hook receipt binds an MCP report to the calling session
+- a nearby Board tool hook pairs an unmatched MCP report
 - Claude and Grok setup preview writes nothing
 - applying setup twice keeps existing handlers and MCP servers
 
@@ -30,6 +32,7 @@
 - `board discover` found four Ghostty splits, including Claude Code and Grok
 - After the dead-card fix, `board list` showed orphan Claude slot 5 as ended, and idle Claude/Codex sessions as idle
 - After hiding ended cards, live `board list` omitted slots 4, 5, and 8
+- After the MCP identity fix, live `board list` showed Grok Diesel in slot 1 and no separate MCP card
 - Hex1b native library `libhex1binterop.dylib` sits beside the published
   executable
 

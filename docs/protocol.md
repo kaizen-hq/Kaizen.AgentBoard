@@ -83,8 +83,10 @@ Hook `data` may include `client`, `cwd`, `turnId`, `toolName`, `toolUseId`,
 | `check_out` | `check_out` |
 
 `board mcp --session <id>` is the stable fallback. Otherwise MCP uses
-`BOARD_SESSION_ID`, then a new ID for the server process. Disconnecting the
-MCP server does not check the session out.
+per-call thread or session metadata, then `BOARD_SESSION_ID`, then a new ID
+for the server process. When a client hook later sees the Board tool receipt,
+Board binds that event to the hook session. Disconnecting the MCP server does
+not check the session out.
 
 ## Session identity
 

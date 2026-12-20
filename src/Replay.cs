@@ -57,6 +57,7 @@ internal static class Replay
     {
         var view = new BoardView();
         var events = store.ReadEvents(view.Diagnostics);
+        ApplyAliases(store, events);
         var sessions = new Dictionary<string, SessionState>(StringComparer.Ordinal);
         var slots = store.ReadSlots();
         var locations = store.ReadLocations();
@@ -278,6 +279,49 @@ internal static class Replay
 
     public static string DisplayName(SessionState session) =>
         session.ConversationName ?? session.Name ?? session.Task ?? session.Project ?? session.Client ?? session.SessionId;
+
+    static void ApplyAliases(BoardStore store, List<BoardEvent> events)
+    {
+        var aliases = store.ReadAliases();
+        foreach (var ev in events)
+        {
+            if (aliases.Events.TryGetValue(ev.EventId, out var sessionId) && !string.IsNullOrWhiteSpace(sessionId))
+                ev.SessionId = sessionId;
+        }
+
+        PairUnmatchedMcp(events);
+    }
+
+    static void PairUnmatchedMcp(List<BoardEvent> events)
+    {
+        var hooks = events.Where(IsBoardToolHook).ToList();
+        if (hooks.Count == 0)
+            return;
+
+        foreach (var ev in events.Where(e => e.Via == "mcp"))
+        {
+            var matches = hooks
+                .Where(h => Math.Abs((h.At - ev.At).TotalSeconds) <= 2)
+                .Select(h => h.SessionId)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (matches.Count == 1)
+                ev.SessionId = matches[0];
+        }
+    }
+
+    static bool IsBoardToolHook(BoardEvent ev)
+    {
+        if (ev.Kind is not ("tool.started" or "tool.finished"))
+            return false;
+        var name = ev.Data.ToolName ?? "";
+        return name.Contains("check_in", StringComparison.Ordinal)
+            || name.Contains("update_status", StringComparison.Ordinal)
+            || name.Contains("set_progress", StringComparison.Ordinal)
+            || name.Contains("request_attention", StringComparison.Ordinal)
+            || name.Contains("complete", StringComparison.Ordinal)
+            || name.Contains("check_out", StringComparison.Ordinal);
+    }
 
     static string PreferClient(string? current, string incoming)
     {

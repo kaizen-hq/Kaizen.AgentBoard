@@ -9,6 +9,8 @@ using System.Text.Json.Serialization;
 [JsonSerializable(typeof(BoardEventData))]
 [JsonSerializable(typeof(SlotFile))]
 [JsonSerializable(typeof(LocationFile))]
+[JsonSerializable(typeof(AliasFile))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(UiPrefs))]
 [JsonSerializable(typeof(BoardSnapshot))]
 [JsonSerializable(typeof(SnapshotSession))]
