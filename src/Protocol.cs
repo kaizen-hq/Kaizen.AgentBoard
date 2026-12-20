@@ -112,6 +112,7 @@ internal static class Protocol
         d.ToolUseId = TextSafe.Id(d.ToolUseId);
         d.ParentSessionId = TextSafe.Id(d.ParentSessionId);
         d.AgentId = TextSafe.Id(d.AgentId);
+        d.AgentType = TextSafe.Display(d.AgentType);
         d.NotificationType = TextSafe.Id(d.NotificationType);
         d.Cwd = TextSafe.Display(d.Cwd);
         return ev;

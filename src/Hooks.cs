@@ -72,6 +72,7 @@ internal static class Hooks
             ToolName = Str(root, "tool_name") ?? Str(root, "toolName"),
             ToolUseId = Str(root, "tool_use_id") ?? Str(root, "toolUseId"),
             AgentId = Str(root, "agent_id") ?? Str(root, "agentId") ?? Str(root, "subagent_id"),
+            AgentType = Str(root, "agent_type") ?? Str(root, "agentType"),
             ParentSessionId = Str(root, "parent_session_id") ?? Str(root, "parentSessionId"),
             NotificationType = Str(root, "notification_type") ?? Str(root, "notificationType"),
             Message = Str(root, "message")

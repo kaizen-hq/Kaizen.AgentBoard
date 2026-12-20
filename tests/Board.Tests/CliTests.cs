@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.6.7", result.Stdout.Trim());
+        Assert.Equal("0.6.8", result.Stdout.Trim());
     }
 
     [Fact]
@@ -585,6 +585,34 @@ public class CliTests
         Assert.Equal(0, preview.ExitCode);
         Assert.Contains(Path.Combine(prefix, "bin", "board") + " hook codex", preview.Stdout);
         Assert.DoesNotContain("Cellar", preview.Stdout);
+    }
+
+    [Fact]
+    public void Subagent_card_shows_its_parent_and_J_or_L_does_nothing_on_it_or_an_empty_slot()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"parent-1","eventId":"1","kind":"check_in","data":{"task":"Research","name":"Mary Lamb","client":"codex"}}""");
+        Emit(home, """{"sessionId":"child-1","eventId":"2","kind":"subagent.started","data":{"client":"codex","agentId":"child-1","agentType":"explorer","parentSessionId":"parent-1","cwd":"/x/agent-build"}}""");
+        Emit(home, """{"sessionId":"child-1","eventId":"3","kind":"tool.started","data":{"client":"codex","toolName":"webrun","agentId":"child-1","parentSessionId":"parent-1"}}""");
+        // The matching pane proves that J would open the picker if it ran.
+        var env = Panes(home, "w1||t1||term-1||explorer agent-build||/tmp||100||/dev/ttys002");
+        env["BOARD_UI_COLUMNS"] = "3";
+
+        var list = Run("list", home.BoardHome);
+        Assert.Contains("explorer", list.Stdout);
+        Assert.DoesNotContain("agent-build", list.Stdout);
+
+        foreach (var slot in new[] { "2", "3" })
+        {
+            env["BOARD_UI_SELECT"] = slot;
+            env["BOARD_UI_JUMP"] = "none";
+            var capture = Run("ui-capture", home.BoardHome, env: env);
+            Assert.Equal(0, capture.ExitCode);
+            Assert.Contains("↳ explorer", capture.Stdout);
+            Assert.Contains("sub of Mary Lamb · slot 1", capture.Stdout);
+            Assert.DoesNotContain("Choose a Ghostty pane", capture.Stdout);
+            Assert.Contains("[J] jump", capture.Stdout);
+        }
     }
 
     [Fact]

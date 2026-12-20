@@ -92,8 +92,11 @@ A script can report the same facts through `emit`.
   sessions need distinct IDs.
 - Keep identified subagents on separate rows with their parent reference.
   A child stopping must not close the parent. A stopped subagent ends
-  and leaves the live board. Show the parent slot
-  for an unnamed child when the parent is known.
+  and leaves the live board. A subagent card shows `↳` before its name
+  and a `sub of <parent> · slot <n>` line in place of the task. An
+  unnamed subagent uses its agent type (for example `explorer`) as its
+  name. A subagent has no pane of its own, so **J**, Space and **L** do
+  nothing on it ([ADR-0029](decisions/0029-subagents-have-no-pane.md)).
 
 ## 3. Show who needs attention
 
@@ -191,7 +194,7 @@ success nor failure.
 | Select a row or card | Arrow keys, or type the slot key: 1–9, 0, -, = |
 | Scroll Details | ↑ and ↓, wheel, Page Up/Down, Home/End |
 | Open Details or return | Enter or Esc |
-| Jump to a session | Click a row, press **J** or Space, or run `board jump <slot>` for any slot |
+| Jump to a session | Click a row, press **J** or Space, or run `board jump <slot>` for any slot. On an empty slot or a subagent, **J** and **L** show in dark gray in the footer and do nothing. |
 | Show live sessions that have no slot | List under the twelve cards |
 | Place or swap the selected agent into a slot | **P**, then the destination slot key |
 | Defrag live sessions into the first slots | **D** |

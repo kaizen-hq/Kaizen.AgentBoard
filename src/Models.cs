@@ -31,6 +31,7 @@ internal sealed class BoardEventData
     public string? ToolUseId { get; set; }
     public string? ParentSessionId { get; set; }
     public string? AgentId { get; set; }
+    public string? AgentType { get; set; }
     public string? NotificationType { get; set; }
     public string? Cwd { get; set; }
 }

@@ -28,6 +28,10 @@ internal sealed class SessionState
     public string? Project { get; set; }
     public string? Message { get; set; }
     public string? ParentSessionId { get; set; }
+    public string? AgentType { get; set; }
+    // Set after replay for a subagent: the parent's name and slot (0 when the parent has no slot).
+    public string? ParentName { get; set; }
+    public int ParentSlot { get; set; }
     public string? Cwd { get; set; }
     public bool Closed { get; set; }
     public bool Working { get; set; }
@@ -87,6 +91,15 @@ internal static class Replay
         foreach (var session in view.Sessions)
             session.Slot = slots.Slots.TryGetValue(session.SessionId, out var slot) ? slot : 0;
 
+        foreach (var session in view.Sessions.Where(IsSubagent))
+        {
+            if (sessions.TryGetValue(session.ParentSessionId!, out var parent))
+            {
+                session.ParentName = DisplayName(parent);
+                session.ParentSlot = parent.Slot;
+            }
+        }
+
         view.Sessions.Sort(static (a, b) => a.Slot.CompareTo(b.Slot));
         return view;
     }
@@ -105,6 +118,8 @@ internal static class Replay
             session.Project = Path.GetFileName(d.Cwd.TrimEnd(Path.DirectorySeparatorChar));
         if (!string.IsNullOrWhiteSpace(d.ParentSessionId))
             session.ParentSessionId = d.ParentSessionId;
+        if (!string.IsNullOrWhiteSpace(d.AgentType))
+            session.AgentType = d.AgentType;
         if (!string.IsNullOrWhiteSpace(d.Name))
             session.Name = d.Name;
 
@@ -332,7 +347,19 @@ internal static class Replay
     }
 
     public static string DisplayName(SessionState session) =>
-        session.ConversationName ?? session.Name ?? session.Task ?? session.Project ?? session.Client ?? session.SessionId;
+        session.ConversationName ?? session.Name ?? session.Task
+        ?? (IsSubagent(session) ? session.AgentType ?? "subagent" : null)
+        ?? session.Project ?? session.Client ?? session.SessionId;
+
+    // "sub of Mary Lamb · slot 2": which agent a subagent works for.
+    public static string ParentLine(SessionState session)
+    {
+        var parent = session.ParentName ?? "another agent";
+        return session.ParentSlot > 0 ? $"sub of {parent} · slot {session.ParentSlot}" : $"sub of {parent}";
+    }
+
+    // Jump and link need a pane; a subagent runs in its parent's pane and has none of its own.
+    public static bool HasOwnPane([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] SessionState? session) => session is not null && !IsSubagent(session);
 
     static void ApplyAliases(BoardStore store, List<BoardEvent> events)
     {
@@ -404,7 +431,7 @@ internal static class Replay
         session.Failed = false;
     }
 
-    static bool IsSubagent(SessionState session) =>
+    public static bool IsSubagent(SessionState session) =>
         !string.IsNullOrWhiteSpace(session.ParentSessionId)
         && !string.Equals(session.ParentSessionId, session.SessionId, StringComparison.Ordinal);
 

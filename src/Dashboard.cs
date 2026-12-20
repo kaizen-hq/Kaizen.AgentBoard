@@ -155,7 +155,10 @@ internal static partial class Dashboard
         {
             // J jumps from the selected card; with no unique pane the picker asks the operator to choose.
             await auto.KeyAsync(Hex1bKey.J);
-            await auto.WaitUntilTextAsync("Choose a Ghostty pane", TimeSpan.FromSeconds(15));
+            if (jump == "none")
+                await Task.Delay(500);
+            else
+                await auto.WaitUntilTextAsync("Choose a Ghostty pane", TimeSpan.FromSeconds(15));
             if (jump == "cancel")
             {
                 await auto.EscapeAsync();
@@ -345,6 +348,7 @@ internal static partial class Dashboard
             else
                 children.Add(WithoutCardKeys(v, v.VScrollPanel(BuildList(v, sessions, selected, state))).FillHeight());
 
+            state.NoPane = !Replay.HasOwnPane(selected);
             children.Add(Footer(v, state));
             return children.ToArray();
         }).InputBindings(b => BindBoard(b, sessions, state, selected));
@@ -608,13 +612,15 @@ internal static partial class Dashboard
                     : card.Text($"{StateMark(label)} {label.ToLowerInvariant()}");
 
                 var nowText = now.Count > 0 ? now[0] : "";
+                var sub = Replay.IsSubagent(session);
+                var name = sub ? "↳ " + Replay.DisplayName(session) : Replay.DisplayName(session);
                 // A short card keeps the most important lines: name, state, now, client and age, task.
                 if (lines < 5)
                 {
                     var shortRows = new List<Hex1bWidget>();
                     if (lines >= 4)
-                        shortRows.Add(card.Text(ClientAge(session, Math.Max(1, inner - 2))).Ellipsis());
-                    shortRows.Add(card.Text(Replay.DisplayName(session)).Ellipsis());
+                        shortRows.Add(card.Text(sub ? Replay.ParentLine(session) : ClientAge(session, Math.Max(1, inner - 2))).Ellipsis());
+                    shortRows.Add(card.Text(name).Ellipsis());
                     if (lines >= 3)
                         shortRows.Add(card.Text(nowText).Ellipsis());
                     if (lines >= 2)
@@ -625,8 +631,8 @@ internal static partial class Dashboard
                 var rows = new List<Hex1bWidget>
                 {
                     card.Text(ClientAge(session, inner - 2)).Ellipsis(),
-                    card.Text(Replay.DisplayName(session)).Ellipsis(),
-                    card.Text(Replay.TaskLine(session)).Ellipsis(),
+                    card.Text(name).Ellipsis(),
+                    card.Text(sub ? Replay.ParentLine(session) : Replay.TaskLine(session)).Ellipsis(),
                     card.Text(nowText).Ellipsis()
                 };
                 foreach (var extra in ExtraLines(session, now, inner).Take(Math.Max(0, lines - 5)))
@@ -736,7 +742,7 @@ internal static partial class Dashboard
                     }
 
                     var label = Replay.PrimaryLabel(session);
-                    var line = $"{mark} ● [{session.Slot}] {label,-8} {session.Client ?? "-",-8} {Replay.DisplayName(session)}  {Replay.SummaryLine(session)}  {Age(session)}";
+                    var line = $"{mark} ● [{session.Slot}] {label,-8} {session.Client ?? "-",-8} {ListName(session)}  {Replay.SummaryLine(session)}  {Age(session)}";
                     var row = v.ThemePanel(
                         theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
                         v.Text(line).Ellipsis());
@@ -754,7 +760,7 @@ internal static partial class Dashboard
                         var label = Replay.PrimaryLabel(session);
                         var row = v.ThemePanel(
                             theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
-                            v.Text($"{mark} ● [--] {label,-8} {session.Client ?? "-",-8} {Replay.DisplayName(session)}  {Replay.SummaryLine(session)}  {Age(session)}").Ellipsis());
+                            v.Text($"{mark} ● [--] {label,-8} {session.Client ?? "-",-8} {ListName(session)}  {Replay.SummaryLine(session)}  {Age(session)}").Ellipsis());
                         var clicked = session;
                         children.Add(Clickable(v, row, () => ClickSession(sessions, state, clicked)));
                     }
@@ -920,7 +926,7 @@ internal static partial class Dashboard
         }, "Place");
         BindLetter(b, Hex1bKey.L, () =>
         {
-            if (selected is not null)
+            if (Replay.HasOwnPane(selected))
                 OpenPicker(state, selected, focus: false);
         }, "Link");
         BindHelp(b, state);
@@ -1070,7 +1076,7 @@ internal static partial class Dashboard
 
     static void JumpSelected(DashState state, SessionState? selected)
     {
-        if (selected is null)
+        if (!Replay.HasOwnPane(selected))
             return;
         if (Navigation.TryJump(selected) != JumpOutcome.Focused)
             OpenPicker(state, selected, focus: true);
@@ -1145,8 +1151,39 @@ internal static partial class Dashboard
 
     static readonly Hex1bColor BrandOrange = Hex1bColor.FromRgb(249, 54, 16);
 
+    static string ListName(SessionState session) =>
+        Replay.IsSubagent(session) ? $"↳ {Replay.DisplayName(session)} ({Replay.ParentLine(session)})" : Replay.DisplayName(session);
+
+    // An empty slot or a subagent has no pane of its own, so J and L show in dark gray and do nothing.
+    static readonly string[] PaneHints = ["[J] jump", "[L] link"];
+
     static Hex1bWidget Footer(WidgetContext<VStackWidget> ctx, DashState state) =>
-        ctx.VStack(v => HintLines(state).Select(line => (Hex1bWidget)v.Text(line)).ToArray());
+        ctx.VStack(v => HintLines(state).Select(line => FooterLine(v, line, state.NoPane && !state.Moving)).ToArray());
+
+    static Hex1bWidget FooterLine(WidgetContext<VStackWidget> v, string line, bool dimPane)
+    {
+        if (!dimPane || !PaneHints.Any(h => line.Contains(h, StringComparison.Ordinal)))
+            return v.Text(line);
+        var parts = new List<(string Text, bool Dim)>();
+        var rest = line;
+        while (rest.Length > 0)
+        {
+            var hits = PaneHints.Select(h => (Hint: h, At: rest.IndexOf(h, StringComparison.Ordinal))).Where(x => x.At >= 0).ToList();
+            if (hits.Count == 0)
+            {
+                parts.Add((rest, false));
+                break;
+            }
+            var first = hits.MinBy(x => x.At);
+            if (first.At > 0)
+                parts.Add((rest[..first.At], false));
+            parts.Add((first.Hint, true));
+            rest = rest[(first.At + first.Hint.Length)..];
+        }
+        return v.HStack(h => parts.Select(p => p.Dim
+            ? (Hex1bWidget)h.ThemePanel(theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.DarkGray), h.Text(p.Text))
+            : h.Text(p.Text)).ToArray());
+    }
 
     static string[] HintLines(DashState state)
     {
@@ -1493,5 +1530,6 @@ internal static partial class Dashboard
         public List<SessionState>? SplashLive;
         public List<DetectedPane> Panes = [];
         public int PaneMatches;
+        public bool NoPane;
     }
 }
