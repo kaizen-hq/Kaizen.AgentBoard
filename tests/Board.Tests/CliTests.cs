@@ -49,6 +49,11 @@ public class CliTests
         var details = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_DETAILS"] = "1" });
         Assert.Equal(0, details.ExitCode);
         Assert.Contains("details", details.Stdout);
+
+        var place = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_PLACE_ESC"] = "1" });
+        Assert.Equal(0, place.ExitCode);
+        Assert.Contains("arrows/digits select", place.Stdout);
+        Assert.DoesNotContain("place in slot 1-9", place.Stdout);
     }
 
     [Fact]

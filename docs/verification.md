@@ -30,6 +30,7 @@
 - applying setup twice keeps existing handlers and MCP servers
 - headless dashboard capture shows stable cards and each card's state
 - a headless click selects the displayed empty slot, and Enter still opens Details
+- Esc cancels place mode
 - idle and working cards keep the same height
 - jump declines a stale Ghostty destination
 

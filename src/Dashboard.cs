@@ -81,6 +81,14 @@ internal static class Dashboard
             await auto.WaitUntilTextAsync("details", TimeSpan.FromSeconds(2));
         }
 
+        if (Environment.GetEnvironmentVariable("BOARD_UI_PLACE_ESC") == "1")
+        {
+            await auto.KeyAsync(Hex1bKey.P);
+            await auto.WaitUntilTextAsync("place in slot 1-9", TimeSpan.FromSeconds(2));
+            await auto.EscapeAsync();
+            await auto.WaitUntilTextAsync("arrows/digits select", TimeSpan.FromSeconds(2));
+        }
+
         using var snapshot = auto.CreateSnapshot();
         var text = snapshot.GetScreenText();
         await auto.KeyAsync(Hex1bKey.Q);
