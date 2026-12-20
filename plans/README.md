@@ -28,6 +28,7 @@ Work in this repo is tracked as numbered plans. Numbers only go up.
 | [plan-012](plan-012-acceptance-tests.md) | Acceptance tests | Partial |
 | [plan-013](plan-013-native-publish.md) | Native publish | Done |
 | [plan-014](plan-014-later-hosts-and-roadmap.md) | Later hosts and roadmap | Draft |
+| [plan-015](plan-015-local-model-coach.md) | Local model coach | Branch `board-coach` |
 
 ## Suggested order
 
