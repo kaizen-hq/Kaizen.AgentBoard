@@ -16,6 +16,24 @@ public class CliTests
     }
 
     [Fact]
+    public void Dashboard_capture_shows_stable_cards_and_needs_you_strip()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"a","eventId":"a1","kind":"check_in","data":{"task":"watch","name":"Grok Diesel","client":"grok"}}""");
+        Emit(home, """{"sessionId":"a","eventId":"a2","kind":"request_attention","data":{"question":"Need a decision?","blocking":true,"requestId":"q1"}}""");
+        Emit(home, """{"sessionId":"b","eventId":"b1","kind":"turn.started","data":{"client":"claude","turnId":"t1"}}""");
+
+        var capture = Run("ui-capture", home.BoardHome);
+        Assert.Equal(0, capture.ExitCode);
+        Assert.Contains("AGENT BOARD", capture.Stdout);
+        Assert.Contains("NEEDS YOU", capture.Stdout);
+        Assert.Contains("BLOCKED", capture.Stdout);
+        Assert.Contains("Grok Diesel", capture.Stdout);
+        Assert.Contains("WORKING", capture.Stdout);
+        Assert.Contains("cards · stable", capture.Stdout);
+    }
+
+    [Fact]
     public void Two_sessions_keep_stable_slots_and_only_requester_needs_attention()
     {
         using var home = new TempHome();

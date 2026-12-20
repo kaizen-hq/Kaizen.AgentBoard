@@ -20,6 +20,7 @@ internal static class BoardApp
                 "jump" => Jump(args.Skip(1).ToArray()),
                 "discover" => Discover(),
                 "setup" => Setup.Run(args.Skip(1).ToArray()),
+                "ui-capture" => await CaptureUiAsync(),
                 _ => Unknown(args[0])
             };
         }
@@ -39,6 +40,12 @@ internal static class BoardApp
         }
 
         return await Dashboard.RunAsync();
+    }
+
+    static async Task<int> CaptureUiAsync()
+    {
+        Console.WriteLine(await Dashboard.CaptureAsync());
+        return 0;
     }
 
     static int Help()

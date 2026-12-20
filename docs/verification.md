@@ -25,6 +25,7 @@
 - later tool activity reopens a session after MCP complete
 - Claude and Grok setup preview writes nothing
 - applying setup twice keeps existing handlers and MCP servers
+- headless dashboard capture shows stable cards and the Needs You strip
 
 ## Live on this Mac
 
@@ -34,13 +35,14 @@
 - After the dead-card fix, `board list` showed orphan Claude slot 5 as ended, and idle Claude/Codex sessions as idle
 - After hiding ended cards, live `board list` omitted slots 4, 5, and 8
 - After the MCP identity fix, live `board list` showed Grok Diesel in slot 1 and no separate MCP card
+- Headless `board ui-capture` rendered live cards for Grok Diesel, John Ram, and Mary Lamb
 - Hex1b native library `libhex1binterop.dylib` sits beside the published
   executable
 
 ## Not verified here
 
 - Live Ghostty `focus` / jump, to avoid stealing the operator's current pane
-- Interactive dashboard rendering in a dedicated Board terminal
+- Interactive dashboard keyboard use in a dedicated Board terminal
 - Linux and Windows publishes
 - cmux
 - Codex setup apply against the real `~/.codex` profile
