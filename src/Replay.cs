@@ -170,7 +170,10 @@ internal static class Replay
             case "turn.ended":
                 ClearTurnPermissions(session, d.TurnId);
                 if (IsCurrentTurn(session, d.TurnId))
+                {
                     session.Working = false;
+                    ClearToolMessage(session);
+                }
                 break;
             case "task.completed":
                 session.Completed = true;
@@ -284,6 +287,8 @@ internal static class Replay
             return request.Question;
         if (session.Permissions.Count > 0)
             return session.Permissions[0].Message;
+        if (!session.Working && IsToolMessage(session.Message))
+            return session.Task ?? DisplayName(session);
         return session.Message ?? session.Task ?? DisplayName(session);
     }
 
@@ -360,6 +365,15 @@ internal static class Replay
         session.Failed = false;
     }
 
+    static void ClearToolMessage(SessionState session)
+    {
+        if (IsToolMessage(session.Message))
+            session.Message = null;
+    }
+
+    static bool IsToolMessage(string? message) =>
+        !string.IsNullOrWhiteSpace(message) && message.StartsWith("Running ", StringComparison.Ordinal);
+
     static void UpsertRequest(SessionState session, BoardEventData d, DateTimeOffset at)
     {
         var id = d.RequestId ?? Guid.NewGuid().ToString("n");
@@ -430,6 +444,7 @@ internal static class Replay
         if (type is "idle_prompt")
         {
             session.Working = false;
+            ClearToolMessage(session);
             return;
         }
 

@@ -123,8 +123,16 @@ public class CliTests
         Emit(home, """{"sessionId":"s","eventId":"2","kind":"turn.started","data":{"turnId":"t1"}}""");
         Assert.Equal("working", State(home));
 
+        Emit(home, """{"sessionId":"s","eventId":"2b","kind":"tool.started","data":{"turnId":"t1","toolName":"Bash"}}""");
         Emit(home, """{"sessionId":"s","eventId":"3","kind":"turn.ended","data":{"turnId":"t1"}}""");
         Assert.Equal("idle", State(home));
+        var idle = Run("list --json", home.BoardHome);
+        using (var idleDoc = JsonDocument.Parse(idle.Stdout))
+        {
+            var idleSession = idleDoc.RootElement.GetProperty("sessions")[0];
+            if (idleSession.TryGetProperty("message", out var message))
+                Assert.NotEqual("Running Bash", message.GetString());
+        }
 
         Emit(home, """{"sessionId":"s","eventId":"4","kind":"notification","data":{"notificationType":"idle_prompt","message":"Waiting for your next prompt"}}""");
         Emit(home, """{"sessionId":"s","eventId":"5","kind":"notification","data":{"notificationType":"idle_prompt","message":"Waiting for your next prompt"}}""");
