@@ -128,7 +128,7 @@ internal static class Dashboard
                     bar.Divider("  "),
                     bar.Section($"{(state.Cards ? "cards" : "list")} · {(state.Stable ? "stable" : "missions")}")
                 ]),
-                v.Text("V cards/list   M stable/missions   N next   J jump   D discover   L link   Enter details   Q quit").Ellipsis()
+                v.Text("V cards/list   M stable/missions   N visit   J jump   D discover   L link   Enter details   Q quit").Ellipsis()
             };
 
             if (state.Stable && need > 0)
@@ -343,7 +343,7 @@ internal static class Dashboard
         b.Key(Hex1bKey.Escape).Action(() => state.Details = false, "Back");
         b.Key(Hex1bKey.V).Action(() => state.Cards = !state.Cards, "View");
         b.Key(Hex1bKey.M).Action(() => state.Stable = !state.Stable, "Mode");
-        b.Key(Hex1bKey.N).Action(() => CycleNeed(sessions, state), "Needs you");
+        b.Key(Hex1bKey.N).Action(() => CycleNeed(sessions, state), "Visit");
         b.Key(Hex1bKey.J).Action(() => Navigation.JumpSession(selected), "Jump");
         b.Key(Hex1bKey.Spacebar).Action(() => Navigation.JumpSession(selected), "Jump");
         b.Key(Hex1bKey.D).Action(() =>
@@ -428,11 +428,16 @@ internal static class Dashboard
 
     static void CycleNeed(List<SessionState> sessions, DashState state)
     {
-        var need = sessions.Select((s, i) => (s, i)).Where(x => Replay.Section(x.s) == "Needs You").ToList();
-        if (need.Count == 0)
+        var visit = sessions.Select((s, i) => (s, i))
+            .Where(x => Replay.Section(x.s) == "Needs You" || Replay.PrimaryLabel(x.s) == "IDLE")
+            .OrderBy(x => Replay.Section(x.s) == "Needs You" ? 0 : 1)
+            .ThenBy(x => AttentionRank(x.s))
+            .ThenBy(x => x.s.Slot)
+            .ToList();
+        if (visit.Count == 0)
             return;
-        var current = need.FindIndex(x => x.i == state.Selected);
-        state.Selected = need[(current + 1) % need.Count].i;
+        var current = visit.FindIndex(x => x.i == state.Selected);
+        state.Selected = visit[(current + 1) % visit.Count].i;
         state.SelectedSessionId = sessions[state.Selected].SessionId;
         Navigation.JumpSession(sessions[state.Selected]);
     }
