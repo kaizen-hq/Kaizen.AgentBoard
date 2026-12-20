@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.6.6", result.Stdout.Trim());
+        Assert.Equal("0.6.7", result.Stdout.Trim());
     }
 
     [Fact]
@@ -567,6 +567,24 @@ public class CliTests
         Assert.Equal(1, sessions.GetArrayLength());
         Assert.Equal("grok-1", sessions[0].GetProperty("sessionId").GetString());
         Assert.Equal("old work", sessions[0].GetProperty("task").GetString());
+    }
+
+    [Fact]
+    public void Setup_writes_the_stable_homebrew_link_instead_of_the_versioned_cellar_path()
+    {
+        using var home = new TempHome();
+        var prefix = Path.Combine(home.Home, "homebrew");
+        var cellar = Path.Combine(prefix, "Cellar", "board", "0.6.4", "bin");
+        Directory.CreateDirectory(cellar);
+        Directory.CreateDirectory(Path.Combine(prefix, "bin"));
+        File.WriteAllText(Path.Combine(cellar, "board"), "");
+        File.WriteAllText(Path.Combine(prefix, "bin", "board"), "");
+        var env = new Dictionary<string, string> { ["BOARD_SETUP_EXE"] = Path.Combine(cellar, "board") };
+
+        var preview = Run("setup codex", home.BoardHome, home: home.Home, env: env);
+        Assert.Equal(0, preview.ExitCode);
+        Assert.Contains(Path.Combine(prefix, "bin", "board") + " hook codex", preview.Stdout);
+        Assert.DoesNotContain("Cellar", preview.Stdout);
     }
 
     [Fact]

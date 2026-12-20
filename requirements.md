@@ -245,7 +245,9 @@ included, use manual navigation.
 - `board setup <client>` previews user-level hook and MCP changes for
   one client without writing files. Show the target paths and commands.
   Only `--apply` writes the changes. Use the published executable's absolute
-  path. Preserve unrelated settings, existing handlers, permissions and
+  path. For a Homebrew install, use the stable link in the prefix's
+  `bin` folder, not the versioned `Cellar` path that an upgrade deletes
+  ([ADR-0030](decisions/0030-setup-stable-homebrew-path.md)). Preserve unrelated settings, existing handlers, permissions and
   hook trust. Repeating the same setup must avoid duplicate entries.
 - Stop on conflicting or invalid configuration, unsafe file replacement
   or a detected concurrent edit. If a later write fails, restore earlier

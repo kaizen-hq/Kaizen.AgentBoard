@@ -22,7 +22,7 @@ internal static class Setup
             return 1;
         }
 
-        var exe = Environment.ProcessPath ?? "board";
+        var exe = StableExecutable(Environment.GetEnvironmentVariable("BOARD_SETUP_EXE") is { Length: > 0 } test ? test : Environment.ProcessPath ?? "board");
         var home = Environment.GetEnvironmentVariable("HOME");
         if (string.IsNullOrWhiteSpace(home))
             home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -89,6 +89,18 @@ internal static class Setup
         UpsertTomlMcp(configPath, exe);
         Console.WriteLine("Wrote Grok hooks and MCP config. Start a new Grok process to load them.");
         return 0;
+    }
+
+    // Homebrew runs board from a versioned Cellar folder that an upgrade deletes. Hooks must call the
+    // stable link in the prefix's bin folder, so that they keep working after `brew upgrade`.
+    internal static string StableExecutable(string path)
+    {
+        var marker = $"{Path.DirectorySeparatorChar}Cellar{Path.DirectorySeparatorChar}";
+        var at = path.IndexOf(marker, StringComparison.Ordinal);
+        if (at < 0)
+            return path;
+        var link = Path.Combine(path[..at], "bin", Path.GetFileName(path));
+        return File.Exists(link) ? link : path;
     }
 
     static int SetupCodex(string hooksPath, string configPath, string exe, bool apply)

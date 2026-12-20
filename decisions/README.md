@@ -40,3 +40,4 @@ Architecture and product decisions for Agent Board, one file each.
 | [ADR-0026](0026-ste-style.md) | Write documents in Simplified Technical English | Accepted | 2026-12-19 |
 | [ADR-0027](0027-grid-fits-first.md) | A requested grid fits the window before it scrolls | Accepted | 2026-12-20 |
 | [ADR-0028](0028-cmux-deferred.md) | cmux acceptance waits for the cmux adapter | Accepted | 2026-12-20 |
+| [ADR-0030](0030-setup-stable-homebrew-path.md) | Setup writes the stable Homebrew link | Accepted | 2026-12-20 |
