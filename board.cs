@@ -23,6 +23,7 @@
 #:include src/Protocol.cs
 #:include src/Replay.cs
 #:include src/Setup.cs
+#:include src/Splash.cs
 #:include src/Store.cs
 
 return await BoardApp.RunAsync(args);
