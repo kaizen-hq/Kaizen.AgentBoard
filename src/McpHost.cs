@@ -1,0 +1,96 @@
+using System.ComponentModel;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using ModelContextProtocol.Server;
+
+internal static class McpHost
+{
+    public static string SessionId { get; private set; } = "";
+
+    public static async Task<int> RunAsync(string[] args)
+    {
+        SessionId = ResolveSession(args);
+        var store = new BoardStore();
+        store.AssignSlot(SessionId);
+
+        var builder = Host.CreateApplicationBuilder(args);
+        builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
+        builder.Services
+            .AddMcpServer()
+            .WithStdioServerTransport()
+            .WithTools<BoardTools>();
+        await builder.Build().RunAsync();
+        return 0;
+    }
+
+    static string ResolveSession(string[] args)
+    {
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i] == "--session" && !string.IsNullOrWhiteSpace(args[i + 1]))
+                return args[i + 1];
+        }
+
+        var env = Environment.GetEnvironmentVariable("BOARD_SESSION_ID");
+        if (!string.IsNullOrWhiteSpace(env))
+            return env;
+        return Guid.NewGuid().ToString("n");
+    }
+}
+
+[McpServerToolType]
+internal sealed class BoardTools
+{
+    [McpServerTool, Description("Name the assignment for this session.")]
+    public static string CheckIn(string task, string? name = null, string? project = null)
+        => Write("check_in", new BoardEventData { Task = task, Name = name, Project = project, Client = "mcp" });
+
+    [McpServerTool, Description("Report a milestone. Pass resolvedRequestId to resolve a question.")]
+    public static string UpdateStatus(string message, string? resolvedRequestId = null)
+        => Write("update_status", new BoardEventData { Message = message, ResolvedRequestId = resolvedRequestId });
+
+    [McpServerTool, Description("Report nonnegative progress and an optional total.")]
+    public static string SetProgress(double current, double? total = null, string? units = null)
+        => Write("set_progress", new BoardEventData { Current = current, Total = total, Units = units });
+
+    [McpServerTool, Description("Record a question. Returns immediately with a request ID.")]
+    public static string RequestAttention(string question, bool blocking = true, string? recommendation = null)
+        => Write("request_attention", new BoardEventData
+        {
+            Question = question,
+            Blocking = blocking,
+            Recommendation = recommendation
+        });
+
+    [McpServerTool, Description("Report success or failure with a summary.")]
+    public static string Complete(bool ok, string summary)
+        => Write("complete", new BoardEventData { Ok = ok, Summary = summary });
+
+    [McpServerTool, Description("Close the session.")]
+    public static string CheckOut()
+        => Write("check_out", new BoardEventData());
+
+    static string Write(string kind, BoardEventData data)
+    {
+        var ev = new BoardEvent
+        {
+            SessionId = McpHost.SessionId,
+            Kind = kind,
+            Data = data,
+            Via = "mcp"
+        };
+        Protocol.FillMissing(ev, "mcp");
+        var problem = Protocol.Validate(ev, filling: false);
+        if (problem is not null)
+            throw new InvalidOperationException(problem);
+        Protocol.Sanitize(ev);
+        var store = new BoardStore();
+        if (!store.TryWriteEvent(ev, out var error))
+            throw new InvalidOperationException(error);
+        store.AssignSlot(ev.SessionId);
+        return kind == "request_attention"
+            ? $"{ev.SessionId} {ev.EventId} {ev.Data.RequestId}"
+            : $"{ev.SessionId} {ev.EventId}";
+    }
+}

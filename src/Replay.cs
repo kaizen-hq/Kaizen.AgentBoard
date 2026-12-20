@@ -1,0 +1,359 @@
+internal sealed class AttentionRequest
+{
+    public string RequestId { get; set; } = "";
+    public string Question { get; set; } = "";
+    public string? Recommendation { get; set; }
+    public bool Blocking { get; set; }
+    public bool Earlier { get; set; }
+    public DateTimeOffset At { get; set; }
+}
+
+internal sealed class PermissionWait
+{
+    public string? ToolUseId { get; set; }
+    public string? ToolName { get; set; }
+    public string? TurnId { get; set; }
+    public string Message { get; set; } = "";
+    public DateTimeOffset At { get; set; }
+}
+
+internal sealed class SessionState
+{
+    public string SessionId { get; set; } = "";
+    public int Slot { get; set; }
+    public string? Name { get; set; }
+    public string? Client { get; set; }
+    public string? Task { get; set; }
+    public string? Project { get; set; }
+    public string? Message { get; set; }
+    public string? ParentSessionId { get; set; }
+    public string? Cwd { get; set; }
+    public bool Closed { get; set; }
+    public bool Working { get; set; }
+    public bool Failed { get; set; }
+    public bool Completed { get; set; }
+    public bool Detected { get; set; }
+    public string? CurrentTurnId { get; set; }
+    public double? ProgressCurrent { get; set; }
+    public double? ProgressTotal { get; set; }
+    public string? ProgressUnits { get; set; }
+    public DateTimeOffset LastReport { get; set; }
+    public DateTimeOffset? OutcomeAt { get; set; }
+    public List<AttentionRequest> Requests { get; } = [];
+    public List<PermissionWait> Permissions { get; } = [];
+    public SavedLocation? Destination { get; set; }
+}
+
+internal sealed class BoardView
+{
+    public List<SessionState> Sessions { get; } = [];
+    public List<string> Diagnostics { get; } = [];
+}
+
+internal static class Replay
+{
+    public static BoardView Build(BoardStore store)
+    {
+        var view = new BoardView();
+        var events = store.ReadEvents(view.Diagnostics);
+        var sessions = new Dictionary<string, SessionState>(StringComparer.Ordinal);
+        var slots = store.ReadSlots();
+        var locations = store.ReadLocations();
+
+        foreach (var ev in events)
+        {
+            if (!sessions.TryGetValue(ev.SessionId, out var session))
+            {
+                session = new SessionState { SessionId = ev.SessionId };
+                sessions[ev.SessionId] = session;
+            }
+
+            Apply(session, ev);
+        }
+
+        foreach (var session in sessions.Values)
+        {
+            if (!slots.Slots.TryGetValue(session.SessionId, out var slot))
+                slot = store.AssignSlot(session.SessionId);
+            session.Slot = slot;
+            if (locations.Locations.TryGetValue(session.SessionId, out var location))
+                session.Destination = location;
+            view.Sessions.Add(session);
+        }
+
+        view.Sessions.Sort(static (a, b) => a.Slot.CompareTo(b.Slot));
+        return view;
+    }
+
+    public static void Apply(SessionState session, BoardEvent ev)
+    {
+        session.LastReport = ev.At;
+        var d = ev.Data;
+        if (!string.IsNullOrWhiteSpace(d.Client))
+            session.Client = d.Client;
+        if (!string.IsNullOrWhiteSpace(d.Project))
+            session.Project = d.Project;
+        if (!string.IsNullOrWhiteSpace(d.Cwd) && string.IsNullOrWhiteSpace(session.Project))
+            session.Project = Path.GetFileName(d.Cwd.TrimEnd(Path.DirectorySeparatorChar));
+        if (!string.IsNullOrWhiteSpace(d.ParentSessionId))
+            session.ParentSessionId = d.ParentSessionId;
+        if (!string.IsNullOrWhiteSpace(d.Name))
+            session.Name = d.Name;
+
+        switch (ev.Kind)
+        {
+            case "check_in":
+                if (session.Completed || session.Failed)
+                    ResetWork(session);
+                session.Task = d.Task ?? d.Name ?? session.Task;
+                session.Working = true;
+                session.Closed = false;
+                session.Message = d.Message ?? session.Task;
+                break;
+            case "update_status":
+                session.Message = d.Message ?? session.Message;
+                session.Working = true;
+                Resolve(session, d.ResolvedRequestId ?? d.RequestId);
+                break;
+            case "set_progress":
+                session.ProgressCurrent = d.Current;
+                session.ProgressTotal = d.Total;
+                session.ProgressUnits = d.Units;
+                session.Working = true;
+                break;
+            case "request_attention":
+                UpsertRequest(session, d, ev.At);
+                break;
+            case "attention.resolved":
+                Resolve(session, d.RequestId ?? d.ResolvedRequestId);
+                break;
+            case "complete":
+                session.Completed = d.Ok == true;
+                session.Failed = d.Ok == false;
+                session.Working = false;
+                session.OutcomeAt = ev.At;
+                session.Message = d.Summary ?? d.Message ?? session.Message;
+                break;
+            case "check_out":
+            case "session.ended":
+                session.Closed = true;
+                session.Working = false;
+                session.Permissions.Clear();
+                break;
+            case "session.started":
+                session.Closed = false;
+                session.Working = true;
+                session.Client ??= d.Client;
+                break;
+            case "turn.started":
+                if (!string.IsNullOrWhiteSpace(d.TurnId))
+                    session.CurrentTurnId = d.TurnId;
+                session.Working = true;
+                session.Completed = false;
+                foreach (var request in session.Requests.Where(r => r.Blocking && !r.Earlier))
+                    request.Earlier = true;
+                break;
+            case "turn.ended":
+                ClearTurnPermissions(session, d.TurnId);
+                break;
+            case "task.completed":
+                session.Completed = true;
+                session.Failed = false;
+                session.Working = false;
+                session.OutcomeAt = ev.At;
+                session.Message = d.Summary ?? d.Message ?? session.Message;
+                foreach (var request in session.Requests.Where(r => r.Blocking && !r.Earlier))
+                    request.Earlier = true;
+                ClearTurnPermissions(session, d.TurnId);
+                break;
+            case "task.failed":
+                session.Failed = true;
+                session.Completed = false;
+                session.Working = false;
+                session.OutcomeAt = ev.At;
+                session.Message = d.Summary ?? d.Message ?? session.Message;
+                break;
+            case "tool.started":
+                session.Working = true;
+                session.Message = d.ToolName is null ? session.Message : $"Running {d.ToolName}";
+                break;
+            case "tool.finished":
+                ClearPermission(session, d.ToolUseId, d.ToolName);
+                break;
+            case "tool.failed":
+                ClearPermission(session, d.ToolUseId, d.ToolName);
+                session.Message = d.Message ?? (d.ToolName is null ? "Tool failed" : $"{d.ToolName} failed");
+                break;
+            case "permission.pending":
+                session.Permissions.Add(new PermissionWait
+                {
+                    ToolUseId = d.ToolUseId,
+                    ToolName = d.ToolName,
+                    TurnId = d.TurnId ?? session.CurrentTurnId,
+                    Message = d.Message ?? d.ToolName ?? "Permission needed",
+                    At = ev.At
+                });
+                break;
+            case "notification":
+                ApplyNotification(session, d, ev.At);
+                break;
+            case "subagent.started":
+                session.Working = true;
+                break;
+            case "subagent.stopped":
+                break;
+            case "destination.registered":
+                break;
+        }
+    }
+
+    public static string PrimaryLabel(SessionState session)
+    {
+        if (CurrentRequests(session).Any(r => r.Blocking))
+            return "BLOCKED";
+        if (CurrentRequests(session).Any(r => !r.Blocking) || HasInputNotification(session))
+            return "QUESTION";
+        if (session.Permissions.Count > 0)
+            return "APPROVAL";
+        if (session.Failed)
+            return "FAILED";
+        if (session.Completed)
+            return "READY";
+        if (session.Closed)
+            return "ENDED";
+        if (session.Working)
+            return "WORKING";
+        if (session.Detected)
+            return "DETECTED";
+        return "IDLE";
+    }
+
+    public static string SnapshotState(SessionState session)
+    {
+        var label = PrimaryLabel(session);
+        return label == "READY" ? "review" : label.ToLowerInvariant();
+    }
+
+    public static string Section(SessionState session) => PrimaryLabel(session) switch
+    {
+        "BLOCKED" or "QUESTION" or "APPROVAL" or "FAILED" => "Needs You",
+        "READY" => "Ready for Review",
+        "ENDED" => "Ended",
+        "WORKING" => "Working",
+        _ => "Other Sessions"
+    };
+
+    public static IEnumerable<AttentionRequest> CurrentRequests(SessionState session) =>
+        session.Requests.Where(r => !r.Earlier);
+
+    public static DateTimeOffset AgeAnchor(SessionState session)
+    {
+        var current = CurrentRequests(session).OrderBy(r => r.At).FirstOrDefault();
+        if (current is not null)
+            return current.At;
+        if (session.Permissions.Count > 0)
+            return session.Permissions.Min(p => p.At);
+        return session.LastReport;
+    }
+
+    public static string SummaryLine(SessionState session)
+    {
+        var request = CurrentRequests(session).OrderByDescending(r => r.Blocking).ThenBy(r => r.At).FirstOrDefault();
+        if (request is not null)
+            return request.Question;
+        if (session.Permissions.Count > 0)
+            return session.Permissions[0].Message;
+        return session.Message ?? session.Task ?? session.Name ?? session.SessionId;
+    }
+
+    static void ResetWork(SessionState session)
+    {
+        session.ProgressCurrent = null;
+        session.ProgressTotal = null;
+        session.ProgressUnits = null;
+        session.Completed = false;
+        session.Failed = false;
+        session.Message = null;
+    }
+
+    static void UpsertRequest(SessionState session, BoardEventData d, DateTimeOffset at)
+    {
+        var id = d.RequestId ?? Guid.NewGuid().ToString("n");
+        var existing = session.Requests.FirstOrDefault(r => r.RequestId == id);
+        if (existing is null)
+        {
+            session.Requests.Add(new AttentionRequest
+            {
+                RequestId = id,
+                Question = d.Question ?? "",
+                Recommendation = d.Recommendation,
+                Blocking = d.Blocking ?? true,
+                Earlier = false,
+                At = at
+            });
+            return;
+        }
+
+        existing.Question = d.Question ?? existing.Question;
+        existing.Recommendation = d.Recommendation ?? existing.Recommendation;
+        if (existing.Earlier)
+        {
+            existing.Earlier = false;
+            existing.At = at;
+            existing.Blocking = d.Blocking ?? existing.Blocking;
+        }
+    }
+
+    static void Resolve(SessionState session, string? requestId)
+    {
+        if (string.IsNullOrWhiteSpace(requestId))
+            return;
+        session.Requests.RemoveAll(r => r.RequestId == requestId);
+    }
+
+    static void ClearPermission(SessionState session, string? toolUseId, string? toolName)
+    {
+        if (!string.IsNullOrWhiteSpace(toolUseId))
+            session.Permissions.RemoveAll(p => p.ToolUseId == toolUseId);
+        else if (!string.IsNullOrWhiteSpace(toolName))
+            session.Permissions.RemoveAll(p => p.ToolName == toolName);
+        else if (session.Permissions.Count > 0)
+            session.Permissions.RemoveAt(0);
+    }
+
+    static void ClearTurnPermissions(SessionState session, string? turnId)
+    {
+        if (string.IsNullOrWhiteSpace(turnId))
+            session.Permissions.Clear();
+        else
+            session.Permissions.RemoveAll(p => p.TurnId is null || p.TurnId == turnId);
+    }
+
+    static void ApplyNotification(SessionState session, BoardEventData d, DateTimeOffset at)
+    {
+        var type = d.NotificationType ?? "";
+        if (type is "permission_prompt" or "permission")
+        {
+            session.Permissions.Add(new PermissionWait
+            {
+                Message = d.Message ?? "Permission needed",
+                TurnId = d.TurnId ?? session.CurrentTurnId,
+                At = at
+            });
+            return;
+        }
+
+        if (type is "idle_prompt" or "input" or "")
+        {
+            session.Requests.Add(new AttentionRequest
+            {
+                RequestId = d.RequestId ?? ("note-" + at.ToUnixTimeMilliseconds()),
+                Question = d.Message ?? d.Question ?? "Input needed",
+                Blocking = false,
+                At = at
+            });
+        }
+    }
+
+    static bool HasInputNotification(SessionState session) => false;
+}

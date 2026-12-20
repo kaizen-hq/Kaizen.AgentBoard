@@ -1,0 +1,193 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Tomlyn;
+using Tomlyn.Model;
+using Tomlyn.Serialization;
+
+internal static class Setup
+{
+    public static int Run(string[] args)
+    {
+        if (args.Length == 0)
+        {
+            Console.Error.WriteLine("board setup <codex|claude|grok> [--apply]");
+            return 1;
+        }
+
+        var client = args[0].Trim().ToLowerInvariant();
+        var apply = args.Contains("--apply");
+        if (client is not ("codex" or "claude" or "grok"))
+        {
+            Console.Error.WriteLine($"unsupported client '{client}'");
+            return 1;
+        }
+
+        var exe = Environment.ProcessPath ?? "board";
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return client switch
+        {
+            "claude" => SetupClaude(Path.Combine(home, ".claude", "settings.json"), exe, apply),
+            "grok" => SetupGrok(Path.Combine(home, ".grok", "hooks", "board.json"), Path.Combine(home, ".grok", "config.toml"), exe, apply),
+            _ => SetupCodex(Path.Combine(home, ".codex", "hooks.json"), Path.Combine(home, ".codex", "config.toml"), exe, apply)
+        };
+    }
+
+    static int SetupClaude(string settingsPath, string exe, bool apply)
+    {
+        Console.WriteLine($"Claude settings: {settingsPath}");
+        Console.WriteLine($"Hook command: {exe} hook claude");
+        Console.WriteLine($"MCP command: {exe} mcp");
+        if (!apply)
+        {
+            Console.WriteLine("Preview only. Re-run with --apply to write.");
+            return 0;
+        }
+
+        var root = ReadJsonObject(settingsPath);
+        var hooks = root["hooks"] as JsonObject ?? new JsonObject();
+        root["hooks"] = hooks;
+        foreach (var eventName in HookEvents)
+            AddHook(hooks, eventName, $"{exe} hook claude");
+
+        var mcp = root["mcpServers"] as JsonObject ?? new JsonObject();
+        root["mcpServers"] = mcp;
+        mcp["board"] = new JsonObject
+        {
+            ["command"] = exe,
+            ["args"] = new JsonArray("mcp")
+        };
+
+        WriteJson(settingsPath, root);
+        Console.WriteLine("Wrote Claude settings. Start a new Claude process to load them.");
+        return 0;
+    }
+
+    static int SetupGrok(string hooksPath, string configPath, string exe, bool apply)
+    {
+        Console.WriteLine($"Grok hooks: {hooksPath}");
+        Console.WriteLine($"Grok config: {configPath}");
+        Console.WriteLine($"Hook command: {exe} hook grok");
+        Console.WriteLine($"MCP command: {exe} mcp");
+        if (!apply)
+        {
+            Console.WriteLine("Preview only. Re-run with --apply to write.");
+            return 0;
+        }
+
+        var hookRoot = new JsonObject { ["hooks"] = new JsonObject() };
+        if (File.Exists(hooksPath))
+            hookRoot = JsonNode.Parse(File.ReadAllText(hooksPath)) as JsonObject ?? hookRoot;
+        var hooks = hookRoot["hooks"] as JsonObject ?? new JsonObject();
+        hookRoot["hooks"] = hooks;
+        foreach (var eventName in HookEvents)
+            AddHook(hooks, eventName, $"{exe} hook grok");
+        BoardStore.EnsureDir(Path.GetDirectoryName(hooksPath)!);
+        BoardStore.WriteAtomic(hooksPath, hookRoot.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+        UpsertTomlMcp(configPath, exe);
+        Console.WriteLine("Wrote Grok hooks and MCP config. Start a new Grok process to load them.");
+        return 0;
+    }
+
+    static int SetupCodex(string hooksPath, string configPath, string exe, bool apply)
+    {
+        Console.WriteLine($"Codex hooks: {hooksPath}");
+        Console.WriteLine($"Codex config: {configPath}");
+        Console.WriteLine($"Hook command: {exe} hook codex");
+        Console.WriteLine($"MCP command: {exe} mcp");
+        if (!apply)
+        {
+            Console.WriteLine("Preview only. Re-run with --apply to write.");
+            return 0;
+        }
+
+        var hookRoot = new JsonObject { ["hooks"] = new JsonObject() };
+        if (File.Exists(hooksPath))
+            hookRoot = JsonNode.Parse(File.ReadAllText(hooksPath)) as JsonObject ?? hookRoot;
+        var hooks = hookRoot["hooks"] as JsonObject ?? new JsonObject();
+        hookRoot["hooks"] = hooks;
+        foreach (var eventName in HookEvents)
+            AddHook(hooks, eventName, $"{exe} hook codex");
+        BoardStore.EnsureDir(Path.GetDirectoryName(hooksPath)!);
+        BoardStore.WriteAtomic(hooksPath, hookRoot.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        UpsertTomlMcp(configPath, exe);
+        Console.WriteLine("Wrote Codex hooks and MCP config. Start a new Codex process to load them.");
+        return 0;
+    }
+
+    static readonly string[] HookEvents =
+    [
+        "SessionStart", "SessionEnd", "UserPromptSubmit", "Stop", "StopFailure",
+        "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest",
+        "Notification", "SubagentStart", "SubagentStop"
+    ];
+
+    static void AddHook(JsonObject hooks, string eventName, string command)
+    {
+        var groups = hooks[eventName] as JsonArray ?? new JsonArray();
+        hooks[eventName] = groups;
+        foreach (var group in groups.OfType<JsonObject>())
+        {
+            if (group["hooks"] is not JsonArray inner)
+                continue;
+            foreach (var hook in inner.OfType<JsonObject>())
+            {
+                if (hook["command"]?.GetValue<string>() == command)
+                    return;
+            }
+        }
+
+        var newHook = new JsonObject
+        {
+            ["type"] = "command",
+            ["command"] = command
+        };
+        var newInner = new JsonArray();
+        newInner.Add((JsonNode)newHook);
+        var newGroup = new JsonObject { ["hooks"] = newInner };
+        groups.Add((JsonNode)newGroup);
+    }
+
+    static JsonObject ReadJsonObject(string path)
+    {
+        if (!File.Exists(path))
+            return new JsonObject();
+        return JsonNode.Parse(File.ReadAllText(path)) as JsonObject
+            ?? throw new InvalidOperationException($"invalid JSON in {path}");
+    }
+
+    static void WriteJson(string path, JsonObject root)
+    {
+        BoardStore.EnsureDir(Path.GetDirectoryName(path)!);
+        BoardStore.WriteAtomic(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    static void UpsertTomlMcp(string path, string exe)
+    {
+        var model = new TomlTable();
+        if (File.Exists(path))
+        {
+            model = TomlSerializer.Deserialize(File.ReadAllText(path), BoardTomlContext.Default.TomlTable)
+                ?? throw new InvalidOperationException($"invalid TOML in {path}");
+        }
+
+        if (model["mcp_servers"] is not TomlTable servers)
+        {
+            servers = new TomlTable();
+            model["mcp_servers"] = servers;
+        }
+
+        servers["board"] = new TomlTable
+        {
+            ["command"] = exe,
+            ["args"] = new TomlArray { "mcp" }
+        };
+
+        BoardStore.EnsureDir(Path.GetDirectoryName(path)!);
+        BoardStore.WriteAtomic(path, TomlSerializer.Serialize(model, BoardTomlContext.Default.TomlTable));
+    }
+}
+
+[TomlSerializable(typeof(TomlTable))]
+internal partial class BoardTomlContext : TomlSerializerContext;
+

@@ -39,7 +39,7 @@ current requirements work on this Mac.
 ## Decisions
 
 - Reconstruct from [requirements.md](../requirements.md) only.
-- File-based `board.cs`.
+- Normal SDK project that publishes `board`.
 - No Aspire.
 - First verified target: macOS Apple silicon + Ghostty.
 - First dashboard launch: cards + stable.

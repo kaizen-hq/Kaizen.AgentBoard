@@ -1,0 +1,297 @@
+using System.Diagnostics;
+
+internal static class BoardApp
+{
+    public static async Task<int> RunAsync(string[] args)
+    {
+        try
+        {
+            if (args.Length == 0)
+                return await RunDefaultAsync();
+
+            return args[0] switch
+            {
+                "-h" or "--help" or "help" => Help(),
+                "emit" => await EmitAsync(),
+                "list" => List(args.Skip(1).ToArray()),
+                "run" => RunChild(args.Skip(1).ToArray()),
+                "hook" => await HookAsync(args.Skip(1).ToArray()),
+                "mcp" => await McpHost.RunAsync(args.Skip(1).ToArray()),
+                "jump" => Jump(args.Skip(1).ToArray()),
+                "discover" => Discover(),
+                "setup" => Setup.Run(args.Skip(1).ToArray()),
+                _ => Unknown(args[0])
+            };
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+    }
+
+    static async Task<int> RunDefaultAsync()
+    {
+        if (Console.IsInputRedirected || Console.IsOutputRedirected)
+        {
+            WriteSnapshot(json: false);
+            return 0;
+        }
+
+        return await Dashboard.RunAsync();
+    }
+
+    static int Help()
+    {
+        Console.WriteLine("""
+            Agent Board — monitor local agents from one terminal
+
+            Usage:
+              board                         Open the live dashboard
+              board --help                  Show this help
+              board emit                    Read one JSON event from stdin
+              board list [--json]           Print the current sessions
+              board run -- <command> [args] Launch a child with BOARD_SESSION_ID
+              board hook <client>           Translate one Codex, Claude, or Grok hook
+              board mcp [--session <id>]    Serve reporting tools over stdin/stdout
+              board jump <slot>             Focus the pane for a slot
+              board discover                Find supported Ghostty jobs
+              board setup <client> [--apply]
+                                            Preview or apply hook and MCP setup
+
+            Environment:
+              BOARD_HOME         Absolute path to an isolated store
+              BOARD_SESSION_ID   Default session for emit and MCP
+            """);
+        return 0;
+    }
+
+    static int Unknown(string command)
+    {
+        Console.Error.WriteLine($"unknown command '{command}'");
+        Console.Error.WriteLine("Run board --help for the command list.");
+        return 1;
+    }
+
+    static async Task<int> EmitAsync()
+    {
+        var json = await Console.In.ReadToEndAsync();
+        BoardEvent? ev;
+        try
+        {
+            ev = BoardJson.Deserialize<BoardEvent>(json);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"invalid JSON: {ex.Message}");
+            return 1;
+        }
+
+        if (ev is null)
+        {
+            Console.Error.WriteLine("invalid JSON: empty event");
+            return 1;
+        }
+
+        Protocol.FillMissing(ev, "emit");
+        var problem = Protocol.Validate(ev, filling: false);
+        if (problem is not null)
+        {
+            Console.Error.WriteLine(problem);
+            return 1;
+        }
+
+        Protocol.Sanitize(ev);
+        var store = new BoardStore();
+        if (!store.TryWriteEvent(ev, out var error))
+        {
+            Console.Error.WriteLine(error);
+            return 1;
+        }
+
+        store.AssignSlot(ev.SessionId);
+        Console.WriteLine(ev.EventId);
+        if (ev.Kind == "request_attention")
+            Console.WriteLine(ev.Data.RequestId);
+        return 0;
+    }
+
+    static int List(string[] args)
+    {
+        var json = args.Contains("--json");
+        WriteSnapshot(json);
+        return 0;
+    }
+
+    public static void WriteSnapshot(bool json)
+    {
+        var store = new BoardStore();
+        var view = Replay.Build(store);
+        foreach (var diagnostic in view.Diagnostics)
+            Console.Error.WriteLine(diagnostic);
+
+        if (json)
+        {
+            Console.WriteLine(BoardJson.Serialize(Snapshot.From(view)));
+            return;
+        }
+
+        if (view.Sessions.Count == 0)
+        {
+            Console.WriteLine("No sessions. Connect a client with board setup <client> or send a first report with board emit.");
+            return;
+        }
+
+        foreach (var session in view.Sessions)
+        {
+            var state = Replay.SnapshotState(session);
+            var name = session.Name ?? session.Task ?? session.SessionId;
+            Console.WriteLine($"{session.Slot}\t{state}\t{name}\t{Replay.SummaryLine(session)}");
+        }
+    }
+
+    static int RunChild(string[] args)
+    {
+        var start = 0;
+        if (args.Length > 0 && args[0] == "--")
+            start = 1;
+        if (start >= args.Length)
+        {
+            Console.Error.WriteLine("board run -- <command> [args...]");
+            return 1;
+        }
+
+        var sessionId = Guid.NewGuid().ToString("n");
+        var psi = new ProcessStartInfo
+        {
+            FileName = args[start],
+            UseShellExecute = false
+        };
+        for (var i = start + 1; i < args.Length; i++)
+            psi.ArgumentList.Add(args[i]);
+        psi.Environment["BOARD_SESSION_ID"] = sessionId;
+
+        using var process = Process.Start(psi);
+        if (process is null)
+        {
+            Console.Error.WriteLine($"could not start {args[start]}");
+            return 1;
+        }
+
+        try
+        {
+            var store = new BoardStore();
+            store.AssignSlot(sessionId);
+            var locations = store.ReadLocations();
+            locations.Locations[sessionId] = new SavedLocation
+            {
+                Host = "process",
+                Pid = process.Id,
+                ProcessStart = process.StartTime.ToUniversalTime()
+            };
+            store.WriteLocations(locations);
+        }
+        catch
+        {
+            // Destination capture is best-effort.
+        }
+
+        process.WaitForExit();
+        return process.ExitCode;
+    }
+
+    static async Task<int> HookAsync(string[] args)
+    {
+        if (args.Length == 0)
+        {
+            Console.Error.WriteLine("board hook <codex|claude|grok>");
+            return 0;
+        }
+
+        try
+        {
+            return await Hooks.RunAsync(args[0]);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 0;
+        }
+    }
+
+    static int Jump(string[] args)
+    {
+        if (args.Length == 0 || !int.TryParse(args[0], out var slot))
+        {
+            Console.Error.WriteLine("board jump <slot>");
+            return 1;
+        }
+
+        return Navigation.JumpSlot(slot);
+    }
+
+    static int Discover()
+    {
+        var panes = Navigation.Discover();
+        if (panes.Count == 0)
+        {
+            Console.WriteLine("No supported Ghostty jobs found. Switch to the agent terminal manually.");
+            return 0;
+        }
+
+        foreach (var pane in panes)
+            Console.WriteLine($"{pane.Device}\t{pane.Title}\t{pane.Pid}");
+        return 0;
+    }
+}
+
+internal static class Snapshot
+{
+    public static BoardSnapshot From(BoardView view)
+    {
+        var slots = view.Sessions.ToDictionary(s => s.SessionId, s => s.Slot, StringComparer.Ordinal);
+        return new BoardSnapshot
+        {
+            At = DateTimeOffset.UtcNow,
+            Sessions = view.Sessions.Select(session => new SnapshotSession
+            {
+                Slot = session.Slot,
+                SessionId = session.SessionId,
+                State = Replay.SnapshotState(session),
+                Label = Replay.PrimaryLabel(session),
+                Name = session.Name,
+                Client = session.Client,
+                Task = session.Task,
+                Project = session.Project,
+                Message = session.Message,
+                ParentSessionId = session.ParentSessionId,
+                ParentSlot = session.ParentSessionId is not null && slots.TryGetValue(session.ParentSessionId, out var parent)
+                    ? parent
+                    : null,
+                Progress = session.ProgressCurrent is null ? null : new SnapshotProgress
+                {
+                    Current = session.ProgressCurrent.Value,
+                    Total = session.ProgressTotal,
+                    Units = session.ProgressUnits
+                },
+                Requests = session.Requests.Select(r => new SnapshotRequest
+                {
+                    RequestId = r.RequestId,
+                    Question = r.Question,
+                    Recommendation = r.Recommendation,
+                    Blocking = r.Blocking,
+                    Earlier = r.Earlier,
+                    At = r.At
+                }).ToList(),
+                Outcome = session.Failed ? "failed" : session.Completed ? "success" : null,
+                Destination = session.Destination is null ? null : new SnapshotDestination
+                {
+                    Host = session.Destination.Host,
+                    Device = session.Destination.Device,
+                    TerminalId = session.Destination.TerminalId
+                },
+                LastReport = session.LastReport
+            }).ToList()
+        };
+    }
+}
