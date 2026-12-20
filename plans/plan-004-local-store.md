@@ -8,6 +8,9 @@ Persist events, slots, and terminal locations on the local machine. Board
 rebuilds the current view from this store on startup. Reports are accepted
 whether the dashboard is open or closed.
 
+> The event file layout changed in [plan-016](plan-016-ndjson-event-store.md):
+> one NDJSON file for each session.
+
 ## Requirements covered
 
 - Section 1: no central service, network listener, account, or remote repo

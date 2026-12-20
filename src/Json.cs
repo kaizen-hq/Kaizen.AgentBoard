@@ -37,6 +37,12 @@ internal static class BoardJson
     public static string Serialize<T>(T value) =>
         JsonSerializer.Serialize(value, typeof(T), BoardJsonContext.Default);
 
+    static readonly JsonSerializerOptions LineOptions = new(Options) { WriteIndented = false };
+
+    // One line of NDJSON: compact, so the event has no line break of its own.
+    public static string SerializeLine<T>(T value) =>
+        JsonSerializer.Serialize(value, (System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>)LineOptions.GetTypeInfo(typeof(T)));
+
     public static T? Deserialize<T>(string json) =>
         (T?)JsonSerializer.Deserialize(json, typeof(T), BoardJsonContext.Default);
 }

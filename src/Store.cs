@@ -38,36 +38,80 @@ internal sealed class BoardStore
         return Path.Combine(string.IsNullOrWhiteSpace(xdg) ? Path.Combine(home, ".local", "share") : xdg, "board");
     }
 
+    // Each session's events are one NDJSON file: events/<session>.ndjson, one event on each line.
+    // Every writer (hook, MCP server, emit) is a separate process, so each append holds an
+    // exclusive lock on the file; POSIX does not promise that one append stays whole without it.
+    public string EventFile(string sessionId) => Path.Combine(EventsDir, SafeFile(sessionId) + ".ndjson");
+
+    static readonly TimeSpan AppendWait = TimeSpan.FromSeconds(2);
+
     public bool TryWriteEvent(BoardEvent ev, out string error)
     {
         error = "";
-        var dir = Path.Combine(EventsDir, SafeFile(ev.SessionId));
-        EnsureDir(dir);
-        var path = Path.Combine(dir, SafeFile(ev.EventId) + ".json");
-        if (File.Exists(path))
-            return true;
-
-        var tmp = path + "." + Guid.NewGuid().ToString("n") + ".tmp";
-        try
+        var line = System.Text.Encoding.UTF8.GetBytes(BoardJson.SerializeLine(ev) + "\n");
+        var path = EventFile(ev.SessionId);
+        var until = DateTime.UtcNow + AppendWait;
+        while (true)
         {
-            File.WriteAllText(tmp, BoardJson.Serialize(ev));
-            Restrict(tmp);
-            File.Move(tmp, path, overwrite: false);
-            Restrict(path);
-            return true;
-        }
-        catch (IOException) when (File.Exists(path))
-        {
-            TryDelete(tmp);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            TryDelete(tmp);
-            error = ex.Message;
-            return false;
+            try
+            {
+                AppendLocked(path, line);
+                return true;
+            }
+            catch (IOException) when (DateTime.UtcNow < until)
+            {
+                // Another writer holds the lock.
+                Thread.Sleep(Random.Shared.Next(2, 12));
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
         }
     }
+
+    static void AppendLocked(string path, byte[] line)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.OpenOrCreate,
+            Access = FileAccess.ReadWrite,
+            // FileShare.None takes an exclusive advisory lock (flock) on Unix; a busy file throws IOException.
+            Share = FileShare.None,
+            BufferSize = 0
+        };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+        using var file = new FileStream(path, options);
+        var end = file.Length;
+        if (end > 0)
+        {
+            // A writer that stopped part way left no line end; close that line first.
+            file.Seek(end - 1, SeekOrigin.Begin);
+            if (file.ReadByte() != '\n')
+            {
+                file.Seek(end, SeekOrigin.Begin);
+                file.WriteByte((byte)'\n');
+            }
+        }
+
+        file.Seek(0, SeekOrigin.End);
+        file.Write(line);
+        file.Flush();
+    }
+
+    // What has been read from each event file, so a refresh reads only the new lines.
+    sealed class EventFileCache
+    {
+        public long Offset;
+        public readonly List<BoardEvent> Events = [];
+        public readonly List<string> Diagnostics = [];
+    }
+
+    readonly Dictionary<string, EventFileCache> eventCache = new(StringComparer.Ordinal);
+    readonly object eventCacheLock = new();
 
     public List<BoardEvent> ReadEvents(List<string> diagnostics)
     {
@@ -75,30 +119,21 @@ internal sealed class BoardStore
         if (!Directory.Exists(EventsDir))
             return events;
 
-        foreach (var file in Directory.EnumerateFiles(EventsDir, "*.json", SearchOption.AllDirectories))
+        lock (eventCacheLock)
         {
-            try
+            var present = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var path in Directory.EnumerateFiles(EventsDir, "*.ndjson", SearchOption.TopDirectoryOnly))
             {
-                var ev = BoardJson.Deserialize<BoardEvent>(File.ReadAllText(file));
-                if (ev is null)
-                {
-                    diagnostics.Add($"skip malformed report {file}");
-                    continue;
-                }
-
-                var problem = Protocol.Validate(ev, filling: false);
-                if (problem is not null)
-                {
-                    diagnostics.Add($"skip {file}: {problem}");
-                    continue;
-                }
-
-                events.Add(Protocol.Sanitize(ev));
+                present.Add(path);
+                if (!eventCache.TryGetValue(path, out var cache))
+                    eventCache[path] = cache = new EventFileCache();
+                ReadNewLines(path, cache);
+                events.AddRange(cache.Events);
+                diagnostics.AddRange(cache.Diagnostics);
             }
-            catch (Exception ex)
-            {
-                diagnostics.Add($"skip malformed report {file}: {ex.Message}");
-            }
+
+            foreach (var gone in eventCache.Keys.Where(k => !present.Contains(k)).ToList())
+                eventCache.Remove(gone);
         }
 
         events.Sort(static (a, b) =>
@@ -117,6 +152,76 @@ internal sealed class BoardStore
         }
 
         return unique;
+    }
+
+    static void ReadNewLines(string path, EventFileCache cache)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var length = file.Length;
+            if (length < cache.Offset)
+            {
+                // The file was replaced or cut; read it again from the start.
+                cache.Offset = 0;
+                cache.Events.Clear();
+                cache.Diagnostics.Clear();
+            }
+
+            if (length == cache.Offset)
+                return;
+
+            file.Seek(cache.Offset, SeekOrigin.Begin);
+            var bytes = new byte[length - cache.Offset];
+            file.ReadExactly(bytes);
+
+            // Read only complete lines; a line still being written waits for the next refresh.
+            var end = Array.LastIndexOf(bytes, (byte)'\n');
+            if (end < 0)
+                return;
+
+            var start = 0;
+            for (var i = 0; i <= end; i++)
+            {
+                if (bytes[i] != '\n')
+                    continue;
+                if (i > start)
+                    ParseLine(path, System.Text.Encoding.UTF8.GetString(bytes, start, i - start), cache);
+                start = i + 1;
+            }
+
+            cache.Offset += end + 1;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            cache.Diagnostics.Add($"skip unreadable event file {path}: {ex.Message}");
+        }
+    }
+
+    static void ParseLine(string path, string line, EventFileCache cache)
+    {
+        try
+        {
+            var ev = BoardJson.Deserialize<BoardEvent>(line);
+            if (ev is null)
+            {
+                cache.Diagnostics.Add($"skip malformed report in {path}");
+                return;
+            }
+
+            var problem = Protocol.Validate(ev, filling: false);
+            if (problem is not null)
+            {
+                cache.Diagnostics.Add($"skip report in {path}: {problem}");
+                return;
+            }
+
+            cache.Events.Add(Protocol.Sanitize(ev));
+        }
+        catch (Exception ex)
+        {
+            cache.Diagnostics.Add($"skip malformed report in {path}: {ex.Message}");
+        }
     }
 
     public SlotFile ReadSlots()

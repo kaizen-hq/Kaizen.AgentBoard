@@ -234,9 +234,11 @@ Ghostty. Other hosts retain manual navigation.
   `BOARD_HOME` shared by participating processes for an isolated store.
   Restrict newly created store files and directories to their owner on
   Unix. Reports persist until the user removes them.
-- Publish complete event files atomically. Replay by timestamp and then
-  event ID, deduplicating within a session. Skip malformed stored reports
-  with a diagnostic and continue showing valid sessions.
+- Keep the events of each session in one NDJSON file. Append each
+  complete event as one line while holding an exclusive lock on the file.
+  Replay by timestamp and then event ID, deduplicating within a session.
+  Skip malformed or incomplete stored lines with a diagnostic and continue
+  showing valid sessions.
 - Keep only recognized fields. Sanitize display text. Discard raw hook
   payloads, prompts, tool inputs and outputs. Never read terminal contents
   or conversation transcripts, or accept a destination or command from

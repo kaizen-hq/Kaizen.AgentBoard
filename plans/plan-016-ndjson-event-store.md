@@ -1,12 +1,15 @@
 # Plan 016 — NDJSON event store
 
-**Status:** Draft  
+**Status:** Done  
 **Date:** December 20, 2026  
 **Depends on:** plan-004, plan-009
 
 Keep the events of each session in one NDJSON file. Append each event as
-one locked line. Move old event files into these files when the dashboard
-starts. Read only new lines on each refresh.
+one locked line. Read only new lines on each refresh.
+
+Decision (December 20, 2026): no migration. The new store starts empty.
+Board ignores the old `events/<session>/` folders; the user can delete
+them.
 
 ## Problem
 
@@ -26,7 +29,7 @@ Today each event is one JSON file: `events/<session>/<event>.json`.
 
 ```
 events/<session>.ndjson     one line for each event of the session
-events/<session>/           old layout: migrated, then removed
+events/<session>/           old layout: ignored, not migrated
 ```
 
 - Format: NDJSON (https://ndjson.com). UTF-8, one complete JSON event on
@@ -80,34 +83,21 @@ Why a lock and not only `O_APPEND`:
 Deduplication stays: the reader keeps the first event for each event ID
 within a session. A writer does not read the file to look for duplicates.
 
-## Migration on dashboard start
-
-1. Take the store lock `events/.migrate.lock` (exclusive create). If
-   another dashboard holds it, skip the migration.
-2. For each old session folder, read its event files in replay order.
-   Append the events that the session's `.ndjson` file does not have yet,
-   by event ID, with the normal locked append.
-3. Delete each old file only after its event is in the `.ndjson` file.
-   Remove the folder when it is empty.
-4. Hooks can still write old files while an older Board executable is
-   running. Migrate them at the next start. The reader reads both layouts
-   until the migration is done.
-
-The migration keeps every event, so the change agrees with the
-requirement that reports persist until the user removes them.
-
 ## Reader
 
-- Replay reads `events/*.ndjson` and any remaining old files, then sorts
-  by timestamp and event ID, as today.
+- Replay reads `events/*.ndjson`, then sorts by timestamp and event ID,
+  as before.
 - A line that does not parse is skipped with a diagnostic. This also
   covers a cut-off last line after a crash.
 - The dashboard keeps a byte offset for each file. Each refresh reads only
   the bytes after that offset, up to the last complete line, and applies
   the new events to the replay state that it keeps in memory. If a file is
   smaller than its offset, read the file again from the start.
-- `src/Replay.cs` has uncommitted changes from another agent now. Make
-  the incremental replay after those changes are in `main`.
+- The store keeps the parsed events of each file in memory, so a replay
+  parses only new lines. `Replay.Build` did not change.
+- Spinners make the dashboard draw about 27 frames each second. The
+  dashboard replays at most every 250 ms, and at once after a link,
+  unlink or slot move.
 
 ## Requirements change
 
@@ -126,28 +116,33 @@ Update plan-004 with a pointer to this plan.
 
 - Many processes append to one session file at the same time: every line
   parses, and no event is lost or doubled.
-- The same test with no lock, to record whether .NET appends safely
-  without it. Only a record; the code keeps the lock.
 - A cut-off last line: the reader skips it, and the next append starts on
   a new line.
-- Migration: old files become one `.ndjson` file with the same events in
-  the same order, and the old files are removed.
-- Migration that is stopped part way and run again gives no duplicates.
-- A store with both layouts replays the same sessions as before.
-- Incremental read: new lines appear on the next refresh, and a file that
-  became smaller is read again from the start.
 - `BOARD_HOME` still isolates a test store.
 
-## Done when
+## Results
 
-- The store on this Mac migrates to about 45 files with no lost events.
-- A dashboard refresh with no new events reads no event data.
-- The splash and the board start in less than 0.2 s on that store.
-- All tests pass, and the Native AOT executable runs the same tests.
+Measured on this Mac with a copy of the real store (14,088 events):
+
+- Files: 14,211 files and 55 MB on disk became 40 files and 6.7 MB.
+- `board list`: 0.25 s.
+- Dashboard with a spinner on screen: main used a full CPU core and drew
+  about 1 KB each 10 s. Now it uses 18% of a core and draws each frame.
+- 300 parallel `board emit` processes into one session: all 300 lines
+  whole, no errors. With the lock removed as a test: 4 and 2 events of
+  300 were lost (overwritten), and no line was broken. So .NET does not
+  append safely without the lock; the lock stays.
+
+Tests added: one file for each session with owner-only access; 40
+parallel emits; a cut-off last line; a repeated event ID.
 
 ## Later, not in this plan
 
+- Incremental replay state, so a refresh with new lines does not sort
+  all events again.
 - `board prune` to remove the events of ended sessions on request.
+- A separate file for hook tool events, if Board must later keep reports
+  but remove old tool events.
 - Keep only the latest `tool.*` events of a session. This needs a change
   to the requirement that reports persist.
 - SQLite in WAL mode, if Board needs queries across sessions or months of

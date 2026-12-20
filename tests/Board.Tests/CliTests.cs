@@ -25,6 +25,74 @@ public class CliTests
     }
 
     [Fact]
+    public void Events_are_one_ndjson_line_each_in_one_owner_only_file_per_session()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"s/1","eventId":"a","at":"2026-12-20T10:00:00Z","kind":"check_in","data":{"task":"one\ntwo","name":"Grok Diesel","client":"grok"}}""");
+        Emit(home, """{"sessionId":"s/1","eventId":"b","at":"2026-12-20T10:00:01Z","kind":"turn.started","data":{"turnId":"t1"}}""");
+        Emit(home, """{"sessionId":"s/2","eventId":"a","at":"2026-12-20T10:00:02Z","kind":"turn.started","data":{"client":"claude","turnId":"t1"}}""");
+
+        var events = Path.Combine(home.BoardHome, "events");
+        var files = Directory.GetFiles(events, "*", SearchOption.AllDirectories).Select(Path.GetFileName).Order().ToArray();
+        Assert.Equal(new[] { "s_1.ndjson", "s_2.ndjson" }, files!);
+        var lines = File.ReadAllLines(Path.Combine(events, "s_1.ndjson"));
+        Assert.Equal(2, lines.Length);
+        Assert.All(lines, line => Assert.Equal("s/1", JsonDocument.Parse(line).RootElement.GetProperty("sessionId").GetString()));
+        Assert.EndsWith("\n", File.ReadAllText(Path.Combine(events, "s_1.ndjson")));
+        if (!OperatingSystem.IsWindows())
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(events, "s_1.ndjson")));
+        Assert.Equal("working", StateOf(home, "s/1"));
+    }
+
+    [Fact]
+    public void Concurrent_emits_into_one_session_keep_every_line_whole()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"busy","eventId":"start","at":"2026-12-20T10:00:00Z","kind":"session.started","data":{"client":"grok"}}""");
+
+        const int writers = 40;
+        var runs = Enumerable.Range(0, writers).Select(i => Task.Run(() => Run(
+            "emit", home.BoardHome,
+            stdin: "{\"sessionId\":\"busy\",\"eventId\":\"e" + i + "\",\"at\":\"2026-12-20T10:00:01Z\",\"kind\":\"update_status\",\"data\":{\"message\":\"" + new string('x', 2000 + i) + "\"}}",
+            noBuild: true))).ToArray();
+        Task.WaitAll(runs);
+        Assert.All(runs, r => Assert.Equal(0, r.Result.ExitCode));
+
+        var lines = File.ReadAllLines(Path.Combine(home.BoardHome, "events", "busy.ndjson"));
+        Assert.Equal(writers + 1, lines.Length);
+        var ids = lines.Select(line => JsonDocument.Parse(line).RootElement.GetProperty("eventId").GetString()).ToHashSet();
+        Assert.Equal(writers + 1, ids.Count);
+    }
+
+    [Fact]
+    public void A_cut_off_last_line_is_skipped_and_the_next_event_starts_a_new_line()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"cut","eventId":"1","at":"2026-12-20T10:00:00Z","kind":"check_in","data":{"task":"t","name":"Cut Session","client":"codex"}}""");
+        var file = Path.Combine(home.BoardHome, "events", "cut.ndjson");
+        File.AppendAllText(file, "{\"sessionId\":\"cut\",\"eventId\":\"2\",\"ki");
+        Emit(home, """{"sessionId":"cut","eventId":"3","at":"2026-12-20T10:00:02Z","kind":"turn.started","data":{"turnId":"t1"}}""");
+
+        var lines = File.ReadAllLines(file);
+        Assert.Equal(3, lines.Length);
+        Assert.StartsWith("{\"sessionId\":\"cut\",\"eventId\":\"2\",\"ki", lines[1]);
+        Assert.Equal("working", StateOf(home, "cut"));
+    }
+
+    [Fact]
+    public void A_repeated_event_id_counts_once()
+    {
+        using var home = new TempHome();
+        const string ev = """{"sessionId":"dup","eventId":"same","at":"2026-12-20T10:00:00Z","kind":"request_attention","data":{"client":"grok","question":"Ship it?","blocking":true,"requestId":"r1"}}""";
+        Emit(home, ev);
+        Emit(home, ev);
+        var json = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var session = doc.RootElement.GetProperty("sessions").EnumerateArray().Single(s => s.GetProperty("sessionId").GetString() == "dup");
+        Assert.Equal(1, session.GetProperty("requests").GetArrayLength());
+    }
+
+    [Fact]
     public void Splash_runs_self_test_then_high_score_lines_then_hands_off_to_cards()
     {
         using var home = new TempHome();
@@ -701,7 +769,7 @@ public class CliTests
 
     static CliResult Emit(TempHome home, string json) => Run("emit", home.BoardHome, stdin: json);
 
-    static CliResult Run(string args, string? boardHome = null, string? stdin = null, string? home = null, Dictionary<string, string>? env = null)
+    static CliResult Run(string args, string? boardHome = null, string? stdin = null, string? home = null, Dictionary<string, string>? env = null, bool noBuild = false)
     {
         var psi = new ProcessStartInfo
         {
@@ -712,6 +780,8 @@ public class CliTests
             UseShellExecute = false
         };
         psi.ArgumentList.Add("run");
+        if (noBuild)
+            psi.ArgumentList.Add("--no-build");
         psi.ArgumentList.Add("--file");
         psi.ArgumentList.Add(BoardFile());
         psi.ArgumentList.Add("--");

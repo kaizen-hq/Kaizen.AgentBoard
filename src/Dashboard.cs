@@ -186,12 +186,27 @@ internal static partial class Dashboard
             b.Remove(Hex1bKey.Spacebar, Hex1bModifiers.None);
         });
 
+    // Spinners redraw many times a second; replay the store at most every ViewMaxAgeMs.
+    const int ViewMaxAgeMs = 250;
+
+    static BoardView CurrentView(BoardStore store, DashState state)
+    {
+        var now = Environment.TickCount64;
+        if (state.View is null || now - state.ViewAt >= ViewMaxAgeMs)
+        {
+            state.View = Replay.Build(store);
+            state.ViewAt = now;
+        }
+
+        return state.View;
+    }
+
     static Hex1bWidget Build(RootContext ctx, BoardStore store, DashState state)
     {
         RefreshLayoutSize(state);
         if (!state.SplashDone && BuildSplash(ctx, store, state) is { } splash)
             return splash;
-        var view = Replay.Build(store);
+        var view = CurrentView(store, state);
         var live = Replay.Live(view.Sessions);
         var sessions = Order(live, state.Stable);
         var overflow = Overflow(sessions);
@@ -557,7 +572,7 @@ internal static partial class Dashboard
             b.Key(Hex1bKey.DownArrow).Global().Action(() => state.PaneIndex++, "Next");
             b.Key(Hex1bKey.UpArrow).Global().Action(() => state.PaneIndex--, "Prev");
             BindLetter(b, Hex1bKey.R, () => state.Panes = Navigation.Discover(), "Refresh");
-            BindLetter(b, Hex1bKey.U, () => Navigation.Unlink(selected.SessionId), "Unlink");
+            BindLetter(b, Hex1bKey.U, () => { Navigation.Unlink(selected.SessionId); state.View = null; }, "Unlink");
             b.Key(Hex1bKey.Enter).Global().Action(() =>
             {
                 if (state.PaneIndex < 0 || state.PaneIndex >= state.Panes.Count)
@@ -565,6 +580,7 @@ internal static partial class Dashboard
                 var pane = state.Panes[state.PaneIndex];
                 if (!Navigation.Link(selected.SessionId, pane))
                     return;
+                state.View = null;
                 if (state.FocusOnConfirm && pane.TerminalId is { } id)
                     Navigation.FocusGhostty(id);
                 state.Picker = false;
@@ -1036,6 +1052,7 @@ internal static partial class Dashboard
         if (string.IsNullOrWhiteSpace(state.SelectedSessionId))
             return;
         new BoardStore().MoveSession(state.SelectedSessionId, slot);
+        state.View = null;
         state.SelectedOverflow = -1;
         SelectSlot(sessions, state, slot);
     }
@@ -1166,6 +1183,8 @@ internal static partial class Dashboard
         public bool SplashDone = true;
         public DateTimeOffset SplashStartedAt;
         public int SplashAtMs = -1;
+        public BoardView? View;
+        public long ViewAt;
         public List<SessionState>? SplashLive;
         public List<DetectedPane> Panes = [];
     }
