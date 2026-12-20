@@ -1,0 +1,272 @@
+<div id="board-splash-preview">
+  <style>
+    #board-splash-preview {
+      --ab-window: light-dark(#f7f8fa, #24262c);
+      --ab-screen: light-dark(#fff, #292b31);
+      --ab-ink: light-dark(#16191e, #f0f2f5);
+      --ab-muted: light-dark(#58606b, #a3a8b2);
+      --ab-edge: light-dark(#b9c0ca, #565a63);
+      --ab-cyan: #56f1eb;
+      --ab-green: #72f345;
+      --ab-orange: #ff9d45;
+      color: var(--foreground);
+      font-family: ui-sans-serif, system-ui, sans-serif;
+    }
+    #board-splash-preview .viz-carousel,
+    #board-splash-preview [data-variant] { min-height: 472px; }
+    #board-splash-preview .ab-window {
+      overflow: hidden;
+      border: 1px solid var(--ab-edge);
+      border-radius: 12px;
+      background: var(--ab-window);
+      color: var(--ab-ink);
+      box-shadow: 0 16px 42px color-mix(in srgb, var(--foreground) 14%, transparent);
+    }
+    #board-splash-preview .ab-chrome {
+      min-height: 38px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--ab-edge);
+      font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--ab-muted);
+    }
+    #board-splash-preview .ab-dots { display: flex; gap: 5px; }
+    #board-splash-preview .ab-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ab-edge); }
+    #board-splash-preview .ab-path { flex: 1; }
+    #board-splash-preview .ab-replay {
+      min-height: 28px;
+      padding: 3px 9px;
+      border: 1px solid var(--ab-edge);
+      border-radius: 5px;
+      background: transparent;
+      color: var(--ab-ink);
+      font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    #board-splash-preview .ab-replay:focus-visible { outline: 2px solid var(--ab-cyan); outline-offset: 2px; }
+    #board-splash-preview .ab-screen {
+      position: relative;
+      min-height: 378px;
+      padding: 20px clamp(15px, 4vw, 30px) 16px;
+      background: var(--ab-screen);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    #board-splash-preview .ab-brandline { display: flex; align-items: center; gap: 9px; }
+    #board-splash-preview .ab-mark {
+      display: grid;
+      place-items: center;
+      width: 27px;
+      height: 27px;
+      border: 1px solid var(--ab-orange);
+      border-radius: 7px 7px 7px 2px;
+      color: var(--ab-orange);
+      font: 700 15px ui-sans-serif, system-ui, sans-serif;
+    }
+    #board-splash-preview .ab-wordmark { font: 600 14px ui-sans-serif, system-ui, sans-serif; letter-spacing: .02em; }
+    #board-splash-preview .ab-status { margin-left: auto; color: var(--ab-muted); font-size: 10px; letter-spacing: .11em; }
+    #board-splash-preview .ab-title {
+      margin: 17px 0 4px;
+      color: var(--ab-ink);
+      font-size: clamp(23px, 4vw, 34px);
+      line-height: 1.12;
+      letter-spacing: .035em;
+    }
+    #board-splash-preview .ab-subtitle { margin-bottom: 17px; color: var(--ab-muted); font-size: 11px; }
+    #board-splash-preview .ab-roster { position: relative; display: grid; gap: 7px; }
+    #board-splash-preview .ab-agent {
+      display: grid;
+      grid-template-columns: 30px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 9px;
+      min-height: 48px;
+      padding: 6px 10px;
+      border: 1px solid color-mix(in srgb, var(--ab-edge) 66%, transparent);
+      background: color-mix(in srgb, var(--ab-window) 78%, transparent);
+    }
+    #board-splash-preview .ab-slot { color: var(--ab-muted); font-size: 12px; }
+    #board-splash-preview .ab-name { display: block; font-size: 13px; color: var(--ab-ink); }
+    #board-splash-preview .ab-client { display: block; margin-top: 2px; color: var(--ab-muted); font-size: 10px; }
+    #board-splash-preview .ab-state { font-size: 10px; letter-spacing: .04em; }
+    #board-splash-preview .working { color: var(--ab-cyan); }
+    #board-splash-preview .ready { color: var(--ab-green); }
+    #board-splash-preview .idle { color: var(--ab-muted); }
+    #board-splash-preview .ab-skip { margin-top: 15px; color: var(--ab-muted); font-size: 10px; letter-spacing: .08em; }
+    #board-splash-preview .ab-skip b { color: var(--ab-ink); font-weight: 500; }
+    #board-splash-preview .ab-cue { padding: 12px 2px 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+    #board-splash-preview .ab-cue strong { font-size: 14px; font-weight: 600; }
+    #board-splash-preview .ab-cue span { color: var(--ab-muted); font-size: 12px; }
+    #board-splash-preview .ab-log { display: grid; gap: 7px; margin-top: 5px; }
+    #board-splash-preview .ab-logline {
+      display: grid;
+      grid-template-columns: 18px minmax(0, 1fr);
+      gap: 8px;
+      padding: 8px 10px;
+      border-left: 2px solid var(--ab-edge);
+      background: color-mix(in srgb, var(--ab-window) 75%, transparent);
+      color: var(--ab-ink);
+      font-size: 11px;
+    }
+    #board-splash-preview .ab-prompt { color: var(--ab-orange); }
+    #board-splash-preview .ab-dim { color: var(--ab-muted); }
+    #board-splash-preview .ab-logagents { display: grid; gap: 5px; margin: 7px 0 0 26px; }
+    #board-splash-preview .ab-logagent { display: flex; flex-wrap: wrap; gap: 4px 11px; font-size: 11px; }
+    #board-splash-preview .ab-inline-client { color: var(--ab-muted); }
+    #board-splash-preview .ab-checklist { display: grid; gap: 7px; }
+    #board-splash-preview .ab-step {
+      display: grid;
+      grid-template-columns: 20px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 9px;
+      min-height: 38px;
+      padding: 5px 9px;
+      border: 1px solid color-mix(in srgb, var(--ab-edge) 60%, transparent);
+      background: color-mix(in srgb, var(--ab-window) 70%, transparent);
+      color: var(--ab-ink);
+      font-size: 11px;
+    }
+    #board-splash-preview .ab-step-mark { color: var(--ab-orange); font-size: 14px; }
+    #board-splash-preview .ab-step-state { color: var(--ab-muted); font-size: 9px; letter-spacing: .05em; }
+    #board-splash-preview .ab-step:nth-child(1) .ab-step-state { color: var(--ab-green); }
+    #board-splash-preview .ab-meter { display: flex; gap: 4px; margin: 10px 0 8px 29px; }
+    #board-splash-preview .ab-meter i { width: 19px; height: 4px; background: var(--ab-edge); }
+    #board-splash-preview .ab-live-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+    #board-splash-preview .ab-live-card {
+      min-height: 86px;
+      padding: 8px;
+      border: 1px solid var(--ab-edge);
+      background: color-mix(in srgb, var(--ab-window) 82%, transparent);
+    }
+    #board-splash-preview .ab-live-top { display: flex; justify-content: space-between; gap: 5px; color: var(--ab-muted); font-size: 9px; }
+    #board-splash-preview .ab-live-name { display: block; margin-top: 12px; font-size: 11px; color: var(--ab-ink); overflow-wrap: anywhere; }
+    #board-splash-preview .ab-live-client { display: block; margin-top: 4px; color: var(--ab-muted); font-size: 9px; }
+    #board-splash-preview .playing .ab-brandline { animation: ab-appear 420ms ease-out both; }
+    #board-splash-preview .playing .ab-title { animation: ab-rise 480ms cubic-bezier(.2,.8,.2,1) 180ms both; }
+    #board-splash-preview .playing .ab-subtitle { animation: ab-appear 300ms ease-out 580ms both; }
+    #board-splash-preview .playing .ab-skip { animation: ab-appear 350ms ease-out 950ms both; }
+    #board-splash-preview [data-variant="Startup log"] .playing .ab-logline { animation: ab-type 520ms steps(22, end) both; }
+    #board-splash-preview [data-variant="Startup log"] .playing .ab-logline:nth-child(1) { animation-delay: 850ms; }
+    #board-splash-preview [data-variant="Startup log"] .playing .ab-logline:nth-child(2) { animation-delay: 1600ms; }
+    #board-splash-preview [data-variant="Startup log"] .playing .ab-logline:nth-child(3) { animation-delay: 2450ms; }
+    #board-splash-preview [data-variant="Startup log"] .playing .ab-logagent { animation: ab-appear 360ms ease-out both; }
+    #board-splash-preview [data-variant="Startup log"] .playing .ab-logagent:nth-child(1) { animation-delay: 3200ms; }
+    #board-splash-preview [data-variant="Startup log"] .playing .ab-logagent:nth-child(2) { animation-delay: 4050ms; }
+    #board-splash-preview [data-variant="Startup log"] .playing .ab-logagent:nth-child(3) { animation-delay: 4900ms; }
+    #board-splash-preview [data-variant="Progress rail"] .playing .ab-step { animation: ab-rail-step 560ms cubic-bezier(.2,.8,.2,1) both; }
+    #board-splash-preview [data-variant="Progress rail"] .playing .ab-step:nth-child(1) { animation-delay: 800ms; }
+    #board-splash-preview [data-variant="Progress rail"] .playing .ab-step:nth-child(2) { animation-delay: 1900ms; }
+    #board-splash-preview [data-variant="Progress rail"] .playing .ab-step:nth-child(3) { animation-delay: 3000ms; }
+    #board-splash-preview [data-variant="Progress rail"] .playing .ab-meter i { animation: ab-meter 400ms ease-out both; }
+    #board-splash-preview [data-variant="Progress rail"] .playing .ab-meter i:nth-child(1) { animation-delay: 1300ms; }
+    #board-splash-preview [data-variant="Progress rail"] .playing .ab-meter i:nth-child(2) { animation-delay: 2400ms; }
+    #board-splash-preview [data-variant="Progress rail"] .playing .ab-meter i:nth-child(3) { animation-delay: 3500ms; }
+    #board-splash-preview [data-variant="Live handoff"] .playing .ab-log { animation: ab-appear 450ms ease-out 800ms both; }
+    #board-splash-preview [data-variant="Live handoff"] .playing .ab-live-card { animation: ab-card-in 480ms cubic-bezier(.2,.8,.2,1) both; }
+    #board-splash-preview [data-variant="Live handoff"] .playing .ab-live-card:nth-child(1) { animation-delay: 2200ms; }
+    #board-splash-preview [data-variant="Live handoff"] .playing .ab-live-card:nth-child(2) { animation-delay: 3100ms; }
+    #board-splash-preview [data-variant="Live handoff"] .playing .ab-live-card:nth-child(3) { animation-delay: 4000ms; }
+    @keyframes ab-appear { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes ab-rise { from { opacity: 0; transform: translateY(9px); letter-spacing: .17em; } to { opacity: 1; transform: translateY(0); letter-spacing: .035em; } }
+    @keyframes ab-type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+    @keyframes ab-rail-step { from { opacity: .25; transform: translateX(-8px); border-left-color: var(--ab-edge); } to { opacity: 1; transform: translateX(0); border-left-color: var(--ab-orange); } }
+    @keyframes ab-meter { from { background: var(--ab-edge); } to { background: var(--ab-green); } }
+    @keyframes ab-card-in { from { opacity: 0; transform: translateY(11px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @media (max-width: 520px) {
+      #board-splash-preview .viz-carousel,
+      #board-splash-preview [data-variant] { min-height: 508px; }
+      #board-splash-preview .ab-screen { min-height: 414px; padding-top: 17px; }
+      #board-splash-preview .ab-agent { grid-template-columns: 23px minmax(0, 1fr); }
+      #board-splash-preview .ab-state { grid-column: 2; margin-top: -5px; }
+      #board-splash-preview .ab-status { font-size: 9px; }
+      #board-splash-preview .ab-live-grid { grid-template-columns: 1fr; }
+      #board-splash-preview .ab-live-card { min-height: 54px; }
+      #board-splash-preview .ab-live-name { margin-top: 7px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #board-splash-preview .playing * { animation-duration: 1ms !important; animation-delay: 0ms !important; }
+    }
+  </style>
+  <div class="viz-carousel" aria-label="Boot roster splash variants">
+    <section data-variant="Startup log" aria-label="Startup log splash variant">
+      <div class="ab-window">
+        <div class="ab-chrome"><span class="ab-dots" aria-hidden="true"><i class="ab-dot"></i><i class="ab-dot"></i><i class="ab-dot"></i></span><span class="ab-path">./board.cs</span><button class="ab-replay" type="button" data-duration="7000">Replay animation</button></div>
+        <div class="ab-screen">
+          <div class="ab-brandline"><span class="ab-mark" aria-hidden="true">K</span><span class="ab-wordmark">kaizen.io</span><span class="ab-status">BOOT SEQUENCE</span></div>
+          <h2 class="ab-title">AGENT BOARD</h2>
+          <div class="ab-subtitle">Starting local session…</div>
+          <div class="ab-log">
+            <div class="ab-logline"><span class="ab-prompt">›</span><span>Board link <span class="ready">OK</span></span></div>
+            <div class="ab-logline"><span class="ab-prompt">›</span><span>Agent hooks <span class="ready">OK</span></span></div>
+            <div class="ab-logline"><span class="ab-prompt">›</span><span>FOUND 3 AGENTS <span class="ab-dim">· roster</span></span></div>
+          </div>
+          <div class="ab-logagents">
+            <div class="ab-logagent"><span class="working">01</span><span>Grok Diesel</span><span class="ab-inline-client">grok · WORKING</span></div>
+            <div class="ab-logagent"><span class="ready">03</span><span>agent-build</span><span class="ab-inline-client">codex · READY</span></div>
+            <div class="ab-logagent"><span class="idle">09</span><span>John Ram</span><span class="ab-inline-client">claude · IDLE</span></div>
+          </div>
+          <div class="ab-skip"><b>PRESS ANY KEY</b> to skip</div>
+        </div>
+      </div>
+      <div class="ab-cue"><strong>Startup log</strong><span>Self-check, then names print · 7 sec</span></div>
+    </section>
+    <section data-variant="Progress rail" aria-label="Progress rail splash variant" hidden>
+      <div class="ab-window">
+        <div class="ab-chrome"><span class="ab-dots" aria-hidden="true"><i class="ab-dot"></i><i class="ab-dot"></i><i class="ab-dot"></i></span><span class="ab-path">./board.cs</span><button class="ab-replay" type="button" data-duration="7000">Replay animation</button></div>
+        <div class="ab-screen">
+          <div class="ab-brandline"><span class="ab-mark" aria-hidden="true">K</span><span class="ab-wordmark">kaizen.io</span><span class="ab-status">DISCOVERY 03 / 03</span></div>
+          <h2 class="ab-title">AGENT BOARD</h2>
+          <div class="ab-subtitle">One step at a time</div>
+          <div class="ab-checklist">
+            <div class="ab-step"><span class="ab-step-mark">✓</span><span>Board connection established</span><span class="ab-step-state">LINK OK</span></div>
+            <div class="ab-step"><span class="ab-step-mark">✓</span><span>Found Grok Diesel · grok</span><span class="ab-step-state working">WORKING</span></div>
+            <div class="ab-step"><span class="ab-step-mark">✓</span><span>Found agent-build · codex</span><span class="ab-step-state ready">READY</span></div>
+            <div class="ab-step"><span class="ab-step-mark">✓</span><span>Found John Ram · claude</span><span class="ab-step-state idle">IDLE</span></div>
+          </div>
+          <div class="ab-meter" aria-label="Three of three agents found"><i></i><i></i><i></i></div>
+          <div class="ab-skip"><b>PRESS ANY KEY</b> to skip</div>
+        </div>
+      </div>
+      <div class="ab-cue"><strong>Progress rail</strong><span>Checkpoint lights as agents are found · 7 sec</span></div>
+    </section>
+    <section data-variant="Live handoff" aria-label="Live board handoff splash variant" hidden>
+      <div class="ab-window">
+        <div class="ab-chrome"><span class="ab-dots" aria-hidden="true"><i class="ab-dot"></i><i class="ab-dot"></i><i class="ab-dot"></i></span><span class="ab-path">./board.cs</span><button class="ab-replay" type="button" data-duration="7500">Replay animation</button></div>
+        <div class="ab-screen">
+          <div class="ab-brandline"><span class="ab-mark" aria-hidden="true">K</span><span class="ab-wordmark">kaizen.io</span><span class="ab-status">BOARD READY</span></div>
+          <h2 class="ab-title">AGENT BOARD</h2>
+          <div class="ab-subtitle">Starting up · live board loading</div>
+          <div class="ab-log">
+            <div class="ab-logline"><span class="ab-prompt">›</span><span>Board link <span class="ready">OK</span></span></div>
+            <div class="ab-logline"><span class="ab-prompt">›</span><span>3 sessions found <span class="ab-dim">· building live view</span></span></div>
+          </div>
+          <div class="ab-live-grid">
+            <div class="ab-live-card"><span class="ab-live-top"><span>01</span><span class="working">WORKING</span></span><span class="ab-live-name">Grok Diesel</span><span class="ab-live-client">grok</span></div>
+            <div class="ab-live-card"><span class="ab-live-top"><span>03</span><span class="ready">READY</span></span><span class="ab-live-name">agent-build</span><span class="ab-live-client">codex</span></div>
+            <div class="ab-live-card"><span class="ab-live-top"><span>09</span><span class="idle">IDLE</span></span><span class="ab-live-name">John Ram</span><span class="ab-live-client">claude</span></div>
+          </div>
+          <div class="ab-skip"><b>PRESS ANY KEY</b> to skip</div>
+        </div>
+      </div>
+      <div class="ab-cue"><strong>Live handoff</strong><span>Boot text resolves into the real board · 7.5 sec</span></div>
+    </section>
+  </div>
+  <script>
+    const preview = document.getElementById("board-splash-preview");
+    preview.querySelectorAll(".ab-replay").forEach((button) => {
+      button.addEventListener("click", () => {
+        const section = button.closest("[data-variant]");
+        const screen = section.querySelector(".ab-screen");
+        screen.classList.remove("playing");
+        void screen.offsetWidth;
+        screen.classList.add("playing");
+        button.disabled = true;
+        button.textContent = "Playing…";
+        window.setTimeout(() => {
+          screen.classList.remove("playing");
+          button.disabled = false;
+          button.textContent = "Replay animation";
+        }, Number(button.dataset.duration));
+      });
+    });
+  </script>
+</div>

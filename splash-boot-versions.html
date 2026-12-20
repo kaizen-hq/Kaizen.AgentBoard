@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Boot roster versions</title>
+  <style>
+    :root { --bg:#0b0c0f; --panel:#121419; --line:#2a2e37; --text:#e8eaee; --muted:#8b93a1; --orange:#f93610; --cyan:#5ee7ff; --green:#3dd68c; --amber:#f0b429; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 ui-sans-serif, system-ui, sans-serif; }
+    header { padding: 22px 28px 8px; display: flex; justify-content: space-between; gap: 16px; align-items: end; }
+    h1 { margin: 0; font-size: 22px; }
+    header p { margin: 6px 0 0; color: var(--muted); }
+    .vote { color: var(--orange); font-weight: 700; }
+    main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 16px 20px 28px; }
+    .card { background: #101218; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+    h2 { margin: 0; padding: 12px 14px 0; font-size: 16px; }
+    .meta { padding: 4px 14px 10px; color: var(--muted); font-size: 13px; }
+    .screen { margin: 0 12px 12px; height: 460px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; position: relative; overflow: hidden; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .replay { margin: 0 12px 12px; background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+    .logo { display: block; height: 40px; margin: 16px auto 8px; }
+    .title { text-align: center; font-weight: 800; letter-spacing: .16em; min-height: 26px; }
+    .log { padding: 10px 16px 0; white-space: pre-wrap; color: #c5ccd6; min-height: 180px; }
+    .press { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; color: #f5d76e; letter-spacing: .12em; }
+    .rail { display: flex; gap: 8px; justify-content: center; padding-top: 8px; color: var(--muted); }
+    .rail b { color: var(--amber); }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px 12px; }
+    .slot { border: 1px solid #343a46; min-height: 54px; padding: 6px; color: #6d7582; font-size: 12px; }
+    .slot.on { color: var(--text); border-color: var(--cyan); }
+    .slot.idle { border-color: #6d7582; }
+    @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Boot roster versions</h1>
+      <p>Three versions of the chosen splash. Replay each one. The live board is empty, so these use the last seen agent names.</p>
+    </div>
+    <div class="vote">Choose A, B, or C</div>
+  </header>
+  <main>
+    <section class="card">
+      <h2>Version A · Self-test log</h2>
+      <div class="meta">7 seconds · POST checks, then a high-score agent list</div>
+      <div class="screen" id="a">
+        <img class="logo" src="assets/kaizen-logo.png" alt="Kaizen logo">
+        <div class="title" id="a-title"></div>
+        <div class="log" id="a-log"></div>
+        <div class="press">PRESS ANY KEY</div>
+      </div>
+      <button class="replay" data-play="a">Replay</button>
+    </section>
+    <section class="card">
+      <h2>Version B · Progress rail</h2>
+      <div class="meta">7 seconds · a cursor walks the boot rail as each name prints</div>
+      <div class="screen" id="b">
+        <img class="logo" src="assets/kaizen-logo.png" alt="Kaizen logo">
+        <div class="title">AGENT BOARD</div>
+        <div class="rail" id="b-rail">○ link　○ found　○ roster</div>
+        <div class="log" id="b-log"></div>
+        <div class="press">PRESS ANY KEY</div>
+      </div>
+      <button class="replay" data-play="b">Replay</button>
+    </section>
+    <section class="card">
+      <h2>Version C · Boot to board</h2>
+      <div class="meta">8 seconds · the boot log resolves into the live slot grid</div>
+      <div class="screen" id="c">
+        <img class="logo" src="assets/kaizen-logo.png" alt="Kaizen logo">
+        <div class="title">AGENT BOARD</div>
+        <div class="log" id="c-log"></div>
+        <div class="grid" id="c-grid" hidden></div>
+        <div class="press">PRESS ANY KEY</div>
+      </div>
+      <button class="replay" data-play="c">Replay</button>
+    </section>
+  </main>
+  <script>
+    const agents = [
+      "1  Grok Diesel       grok    WORKING",
+      "2  Mary had a Lamb   codex   IDLE",
+      "9  John Ram          claude  IDLE"
+    ];
+
+    function typeLines(el, lines, start, step) {
+      el.textContent = "";
+      lines.forEach((line, i) => setTimeout(() => { el.textContent += (i ? "\n" : "") + line; }, start + i * step));
+    }
+
+    function playA() {
+      const title = document.getElementById("a-title");
+      title.textContent = "";
+      let i = 0;
+      const text = "AGENT BOARD";
+      const tick = () => { if (i <= text.length) { title.textContent = text.slice(0, i++); setTimeout(tick, 70); } };
+      setTimeout(tick, 400);
+      typeLines(document.getElementById("a-log"), [
+        "KAIZEN BOOT",
+        "memory ........ ok",
+        "hooks ......... ok",
+        "store ......... ok",
+        "",
+        "FOUND 3 AGENTS",
+        ...agents
+      ], 1400, 280);
+    }
+
+    function playB() {
+      const rail = document.getElementById("b-rail");
+      const marks = ["○ link　○ found　○ roster", "● link　○ found　○ roster", "● link　● found　○ roster", "● link　● found　● roster"];
+      marks.forEach((mark, i) => setTimeout(() => { rail.textContent = mark; }, 600 + i * 1400));
+      typeLines(document.getElementById("b-log"), [
+        "Board link OK",
+        "FOUND 3 AGENTS",
+        ...agents
+      ], 1200, 700);
+    }
+
+    function playC() {
+      const log = document.getElementById("c-log");
+      const grid = document.getElementById("c-grid");
+      grid.hidden = true;
+      log.hidden = false;
+      typeLines(log, ["KAIZEN BOOT", "FOUND 3 AGENTS", ...agents], 500, 320);
+      setTimeout(() => {
+        log.hidden = true;
+        grid.hidden = false;
+        const filled = {1:["Grok Diesel","WORKING","on"], 2:["Mary had a Lamb","IDLE","idle"], 9:["John Ram","IDLE","idle"]};
+        grid.innerHTML = Array.from({length:12}, (_, i) => {
+          const slot = i + 1;
+          const hit = filled[slot];
+          return `<div class="slot ${hit ? hit[2] : ""}">${slot}${hit ? "<br>" + hit[0] + "<br>" + hit[1] : " EMPTY"}</div>`;
+        }).join("");
+      }, 4200);
+    }
+
+    const plays = { a: playA, b: playB, c: playC };
+    document.querySelectorAll(".replay").forEach(btn => btn.addEventListener("click", () => plays[btn.dataset.play]()));
+    playA(); playB(); playC();
+  </script>
+</body>
+</html>
