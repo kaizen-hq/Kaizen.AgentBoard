@@ -144,6 +144,22 @@ public class CliTests
     }
 
     [Fact]
+    public void Jump_declines_a_stale_ghostty_destination()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"claude-1","eventId":"1","kind":"check_in","data":{"task":"wait","client":"claude"}}""");
+        var locations = Path.Combine(home.BoardHome, "locations");
+        Directory.CreateDirectory(locations);
+        File.WriteAllText(Path.Combine(locations, "locations.json"), """
+            {"locations":{"claude-1":{"host":"ghostty","terminalId":"missing-terminal","pid":1}}}
+            """);
+
+        var jump = Run("jump 1", home.BoardHome);
+        Assert.NotEqual(0, jump.ExitCode);
+        Assert.Contains("stale destination", jump.Stderr);
+    }
+
+    [Fact]
     public void Agent_needs_input_puts_a_working_session_in_approval()
     {
         using var home = new TempHome();

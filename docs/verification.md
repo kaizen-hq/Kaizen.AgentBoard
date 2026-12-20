@@ -29,6 +29,7 @@
 - applying setup twice keeps existing handlers and MCP servers
 - headless dashboard capture shows stable cards and the Needs You strip
 - idle and working cards keep the same height
+- jump declines a stale Ghostty destination
 
 ## Live on this Mac
 
@@ -39,12 +40,12 @@
 - After hiding ended cards, live `board list` omitted slots 4, 5, and 8
 - After the MCP identity fix, live `board list` showed Grok Diesel in slot 1 and no separate MCP card
 - Headless `board ui-capture` rendered live cards for Grok Diesel, John Ram, and Mary Lamb
+- Live `board jump` focused the Grok, Claude, and Codex panes, then focus returned to Board
 - Hex1b native library `libhex1binterop.dylib` sits beside the published
   executable
 
 ## Not verified here
 
-- Live Ghostty `focus` / jump, to avoid stealing the operator's current pane
 - Interactive dashboard keyboard use in a dedicated Board terminal
 - Linux and Windows publishes
 - cmux

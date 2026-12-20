@@ -115,27 +115,49 @@ internal static class Navigation
             }
         }
 
-        var name = session.Name ?? session.Task;
-        if (!string.IsNullOrWhiteSpace(name))
+        var matches = MatchPanes(session, panes);
+        if (matches.Count == 1 && matches[0].TerminalId is { } id && FocusGhostty(id))
         {
-            var matches = panes.Where(p =>
-                p.Title.StartsWith(name, StringComparison.Ordinal) ||
-                (!string.IsNullOrWhiteSpace(session.SessionId) && p.Title.Contains(session.SessionId, StringComparison.Ordinal))).ToList();
-            if (matches.Count == 1 && matches[0].TerminalId is { } id && FocusGhostty(id))
-            {
-                Console.WriteLine($"focused slot {session.Slot}");
-                return 0;
-            }
+            Console.WriteLine($"focused slot {session.Slot}");
+            return 0;
+        }
 
-            if (matches.Count > 1)
-            {
-                Console.Error.WriteLine("several Ghostty panes match this session. Choose one in the dashboard picker.");
-                return 1;
-            }
+        if (matches.Count > 1)
+        {
+            Console.Error.WriteLine("several Ghostty panes match this session. Choose one in the dashboard picker.");
+            return 1;
         }
 
         Console.Error.WriteLine("Board cannot verify a unique pane. Switch to the agent terminal manually.");
         return 1;
+    }
+
+    public static List<DetectedPane> MatchPanes(SessionState session, List<DetectedPane> panes)
+    {
+        var byId = panes.Where(p =>
+            !string.IsNullOrWhiteSpace(session.SessionId) &&
+            p.Title.Contains(session.SessionId, StringComparison.Ordinal)).ToList();
+        if (byId.Count > 0)
+            return byId;
+
+        var name = Replay.DisplayName(session);
+        if (string.IsNullOrWhiteSpace(name) || name == session.SessionId || name == session.Project || name == session.Client)
+            return [];
+
+        return panes.Where(p => TitleContainsName(p.Title, name)).ToList();
+    }
+
+    static bool TitleContainsName(string title, string name)
+    {
+        if (title.StartsWith(name, StringComparison.Ordinal))
+            return true;
+        var index = title.IndexOf(name, StringComparison.Ordinal);
+        if (index < 0)
+            return false;
+        var before = index == 0 || !char.IsLetterOrDigit(title[index - 1]);
+        var afterIndex = index + name.Length;
+        var after = afterIndex >= title.Length || !char.IsLetterOrDigit(title[afterIndex]);
+        return before && after;
     }
 
     public static bool FocusGhostty(string terminalId)
@@ -157,8 +179,12 @@ internal static class Navigation
             if (!Osascript(script).Contains("ok", StringComparison.Ordinal))
                 return false;
 
-            var after = Discover();
-            return after.Any(p => p.TerminalId == terminalId);
+            var focused = Osascript("""
+                tell application "Ghostty"
+                  return id of focused terminal of selected tab of front window
+                end tell
+                """);
+            return string.Equals(focused, terminalId, StringComparison.Ordinal);
         }
         catch
         {
