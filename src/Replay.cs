@@ -223,6 +223,9 @@ internal static class Replay
                 session.Working = true;
                 break;
             case "subagent.stopped":
+                session.Permissions.Clear();
+                MarkReady(session, ev.At);
+                ClearToolMessage(session);
                 break;
             case "destination.registered":
                 break;
@@ -432,8 +435,16 @@ internal static class Replay
     static void ClearPermission(SessionState session, string? toolUseId, string? toolName)
     {
         if (!string.IsNullOrWhiteSpace(toolUseId))
-            session.Permissions.RemoveAll(p => p.ToolUseId == toolUseId);
-        else if (!string.IsNullOrWhiteSpace(toolName))
+        {
+            session.Permissions.RemoveAll(p =>
+                p.ToolUseId == toolUseId
+                || (string.IsNullOrWhiteSpace(p.ToolUseId)
+                    && !string.IsNullOrWhiteSpace(toolName)
+                    && p.ToolName == toolName));
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(toolName))
             session.Permissions.RemoveAll(p => p.ToolName == toolName);
         else if (session.Permissions.Count > 0)
             session.Permissions.RemoveAt(0);

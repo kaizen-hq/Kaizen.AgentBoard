@@ -59,13 +59,13 @@ for the operator.
 | `task.completed` | Successful completion. Current blockers become earlier. |
 | `task.failed` | Turn or task failed |
 | `tool.started` | Tool began |
-| `tool.finished` | Tool finished. Matching approval clears. |
+| `tool.finished` | Tool finished. Matching approval clears, including a permission that named the tool but had no tool id. |
 | `tool.failed` | Tool denied or failed. Does not fail the task. |
 | `permission.pending` | Provisional permission observation |
 | `notification` | Permission notification, input request, or idle prompt. An idle prompt means the session is waiting for the next user message. |
 | `attention.resolved` | Matching request is removed |
 | `subagent.started` | Identified subagent started |
-| `subagent.stopped` | Identified subagent stopped. Parent stays open. |
+| `subagent.stopped` | Identified subagent stopped. That subagent becomes ready, then idle. Parent stays open. |
 | `destination.registered` | Local destination captured by Board, not by a report |
 
 Hook `data` may include `client`, `cwd`, `turnId`, `toolName`, `toolUseId`,

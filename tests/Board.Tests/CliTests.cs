@@ -321,6 +321,31 @@ public class CliTests
     }
 
     [Fact]
+    public void Finished_tool_clears_a_permission_that_had_no_tool_id()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"sub","eventId":"1","kind":"tool.started","data":{"client":"codex","toolName":"Bash","toolUseId":"exec-1","parentSessionId":"parent"}}""");
+        Emit(home, """{"sessionId":"sub","eventId":"2","kind":"permission.pending","data":{"client":"codex","toolName":"Bash","toolUseId":""}}""");
+        Assert.Equal("approval", State(home));
+        Emit(home, """{"sessionId":"sub","eventId":"3","kind":"tool.finished","data":{"client":"codex","toolName":"Bash","toolUseId":"exec-1"}}""");
+        Assert.Equal("working", State(home));
+    }
+
+    [Fact]
+    public void Stopped_subagent_leaves_working_and_approval()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"parent","eventId":"p1","kind":"turn.started","data":{"client":"codex","turnId":"t1"}}""");
+        Emit(home, """{"sessionId":"sub","eventId":"s1","kind":"subagent.started","data":{"client":"codex","parentSessionId":"parent","agentId":"sub"}}""");
+        Emit(home, """{"sessionId":"sub","eventId":"s2","kind":"tool.started","data":{"client":"codex","toolName":"Bash","toolUseId":"exec-1"}}""");
+        Emit(home, """{"sessionId":"sub","eventId":"s3","kind":"permission.pending","data":{"client":"codex","toolName":"Bash"}}""");
+        Assert.Equal("approval", StateOf(home, "sub"));
+        Emit(home, """{"sessionId":"sub","eventId":"s4","kind":"subagent.stopped","data":{"client":"codex","parentSessionId":"parent","agentId":"sub"}}""");
+        Assert.Equal("review", StateOf(home, "sub"));
+        Assert.Equal("working", StateOf(home, "parent"));
+    }
+
+    [Fact]
     public void Agent_needs_input_puts_a_working_session_in_approval()
     {
         using var home = new TempHome();
@@ -659,11 +684,19 @@ public class CliTests
         Assert.Contains("board", text);
     }
 
-    static string State(TempHome home)
+    static string State(TempHome home) => StateOf(home, sessionId: null);
+
+    static string StateOf(TempHome home, string? sessionId)
     {
         var json = Run("list --json", home.BoardHome);
         using var doc = JsonDocument.Parse(json.Stdout);
-        return doc.RootElement.GetProperty("sessions")[0].GetProperty("state").GetString()!;
+        foreach (var session in doc.RootElement.GetProperty("sessions").EnumerateArray())
+        {
+            if (sessionId is null || session.GetProperty("sessionId").GetString() == sessionId)
+                return session.GetProperty("state").GetString()!;
+        }
+
+        throw new InvalidOperationException($"session {sessionId} was not listed");
     }
 
     static CliResult Emit(TempHome home, string json) => Run("emit", home.BoardHome, stdin: json);

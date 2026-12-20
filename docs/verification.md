@@ -26,6 +26,8 @@
 - later tool activity reopens a session after MCP complete
 - MCP check_out does not hide a live hook session
 - agent_needs_input moves a working Claude session to approval
+- a finished tool clears a permission that had no tool id
+- a stopped subagent leaves working and approval, and the parent stays open
 - Claude, Grok, and Codex setup preview writes nothing
 - applying setup twice keeps existing handlers and MCP servers
 - headless dashboard capture shows stable cards and each card's state
