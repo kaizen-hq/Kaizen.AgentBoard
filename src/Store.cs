@@ -1,5 +1,7 @@
 internal sealed class BoardStore
 {
+    public const int SlotCount = 12;
+
     public string Root { get; }
 
     public BoardStore(string? root = null)
@@ -142,7 +144,7 @@ internal sealed class BoardStore
             return 0;
 
         var slots = ReadSlots();
-        if (slots.Slots.TryGetValue(sessionId, out var existing) && existing is >= 1 and <= 9)
+        if (slots.Slots.TryGetValue(sessionId, out var existing) && existing is >= 1 and <= SlotCount)
             return existing;
         return ReserveSlot(sessionId, slots);
     }
@@ -158,7 +160,7 @@ internal sealed class BoardStore
             .OrderBy(s => slots.Slots.TryGetValue(s.SessionId, out var slot) ? slot : int.MaxValue)
             .ThenBy(s => s.SessionId, StringComparer.Ordinal))
         {
-            if (slots.Slots.TryGetValue(session.SessionId, out var slot) && slot is >= 1 and <= 9 && claimed.Add(slot))
+            if (slots.Slots.TryGetValue(session.SessionId, out var slot) && slot is >= 1 and <= SlotCount && claimed.Add(slot))
                 next[session.SessionId] = slot;
         }
 
@@ -185,7 +187,7 @@ internal sealed class BoardStore
 
     int ReserveSlot(string sessionId, SlotFile slots)
     {
-        var claimed = slots.Slots.Values.Where(slot => slot is >= 1 and <= 9).ToHashSet();
+        var claimed = slots.Slots.Values.Where(slot => slot is >= 1 and <= SlotCount).ToHashSet();
         var free = LowestFree(claimed);
         if (free == 0)
             return 0;
@@ -197,7 +199,7 @@ internal sealed class BoardStore
 
     static int LowestFree(HashSet<int> claimed)
     {
-        for (var slot = 1; slot <= 9; slot++)
+        for (var slot = 1; slot <= SlotCount; slot++)
         {
             if (!claimed.Contains(slot))
                 return slot;
@@ -208,7 +210,7 @@ internal sealed class BoardStore
 
     public void MoveSession(string sessionId, int destSlot)
     {
-        if (destSlot is < 1 or > 9)
+        if (destSlot is < 1 or > SlotCount)
             return;
 
         Replay.Build(this);
@@ -217,7 +219,7 @@ internal sealed class BoardStore
         var occupant = slots.Slots.FirstOrDefault(pair => pair.Value == destSlot && pair.Key != sessionId).Key;
         if (occupant is not null)
         {
-            if (sourceSlot is >= 1 and <= 9)
+            if (sourceSlot is >= 1 and <= SlotCount)
                 slots.Slots[occupant] = sourceSlot;
             else
                 slots.Slots.Remove(occupant);
@@ -232,12 +234,12 @@ internal sealed class BoardStore
     {
         var view = Replay.Build(this);
         var live = Replay.Live(view.Sessions)
-            .OrderBy(s => s.Slot is >= 1 and <= 9 ? s.Slot : 100)
+            .OrderBy(s => s.Slot is >= 1 and <= SlotCount ? s.Slot : 100)
             .ThenBy(s => s.SessionId, StringComparer.Ordinal)
             .ToList();
         var slots = ReadSlots();
         var next = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var i = 0; i < live.Count && i < 9; i++)
+        for (var i = 0; i < live.Count && i < SlotCount; i++)
             next[live[i].SessionId] = i + 1;
         slots.Slots = next;
         slots.NextSlot = 1;

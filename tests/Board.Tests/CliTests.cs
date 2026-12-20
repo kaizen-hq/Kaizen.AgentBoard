@@ -52,8 +52,8 @@ public class CliTests
 
         var place = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_PLACE_ESC"] = "1" });
         Assert.Equal(0, place.ExitCode);
-        Assert.Contains("arrows/digits select", place.Stdout);
-        Assert.DoesNotContain("place in slot 1-9", place.Stdout);
+        Assert.Contains("arrows/1-9 0-= select", place.Stdout);
+        Assert.DoesNotContain("place in slot 1-9 0-=", place.Stdout);
     }
 
     [Fact]
@@ -306,17 +306,17 @@ public class CliTests
     }
 
     [Fact]
-    public void Tenth_live_session_waits_in_overflow_until_defrag_has_room()
+    public void Thirteenth_live_session_waits_in_overflow_until_defrag_has_room()
     {
         using var home = new TempHome();
-        for (var i = 1; i <= 10; i++)
+        for (var i = 1; i <= 13; i++)
             Emit(home, "{\"sessionId\":\"s" + i + "\",\"eventId\":\"e" + i + "\",\"kind\":\"check_in\",\"data\":{\"task\":\"agent " + i + "\"}}");
 
         var live = Run("list --json", home.BoardHome);
         using var liveDoc = JsonDocument.Parse(live.Stdout);
         var sessions = liveDoc.RootElement.GetProperty("sessions").EnumerateArray().ToList();
-        Assert.Equal(10, sessions.Count);
-        Assert.Equal(9, sessions.Count(s => s.GetProperty("slot").GetInt32() is >= 1 and <= 9));
+        Assert.Equal(13, sessions.Count);
+        Assert.Equal(12, sessions.Count(s => s.GetProperty("slot").GetInt32() is >= 1 and <= 12));
         Assert.Equal(1, sessions.Count(s => s.GetProperty("slot").GetInt32() == 0));
 
         Emit(home, """{"sessionId":"s1","eventId":"end1","kind":"session.ended","data":{}}""");
@@ -328,7 +328,7 @@ public class CliTests
             .Select(s => s.GetProperty("slot").GetInt32())
             .OrderBy(slot => slot)
             .ToArray();
-        Assert.Equal(Enumerable.Range(1, 9).ToArray(), packedSlots);
+        Assert.Equal(Enumerable.Range(1, 12).ToArray(), packedSlots);
     }
 
     [Fact]

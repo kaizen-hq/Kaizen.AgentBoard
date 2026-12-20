@@ -72,7 +72,7 @@ A script can report the same facts through `emit`.
 
 - Use an opaque session ID for identity. Never combine reporting sessions
   based on a shared project, label, terminal title or MCP connection.
-  Assign a slot from 1 to 9 and keep that slot while the session stays
+  Assign a slot from 1 to 12 and keep that slot while the session stays
   live, including across reordering, reconnection and Board restarts.
 - Match Codex per-call thread metadata, the Claude Code session ID and
   Grok Build session metadata to their respective hook identities. When
@@ -109,7 +109,7 @@ then approvals, questions and failures. Break ties by slot. The
 command-line snapshots call the dashboard's READY state `review`.
 Ended sessions leave the live dashboard and `board list`. Their reports
 stay in the store. `board list --all` still shows them. The board has
-nine slots. When a session ends, its slot becomes empty. A new session
+twelve slots. When a session ends, its slot becomes empty. A new session
 takes the lowest empty slot. If that same session reports again, it
 returns to its old slot when that slot is still empty, otherwise the
 lowest empty slot.
@@ -170,12 +170,12 @@ success nor failure.
 
 | Operator action | Control |
 | --- | --- |
-| Select a row or card | Arrow keys, or type the slot number |
+| Select a row or card | Arrow keys, or type the slot key: 1–9, 0, -, = |
 | Scroll Details | ↑ and ↓, wheel, Page Up/Down, Home/End |
 | Open Details or return | Enter or Esc |
 | Jump to a session | Click a row, press **J** or Space, or run `board jump <slot>` for any slot |
-| Show live sessions that have no slot | List under the nine cards |
-| Place or swap the selected agent into a slot | **P**, then the destination slot number |
+| Show live sessions that have no slot | List under the twelve cards |
+| Place or swap the selected agent into a slot | **P**, then the destination slot key |
 | Defrag live sessions into the first slots | **D** |
 | Link the selected slot to a Ghostty pane on macOS | **L** |
 | Exit the dashboard | **Q** or Ctrl+C |

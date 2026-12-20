@@ -84,9 +84,9 @@ internal static class Dashboard
         if (Environment.GetEnvironmentVariable("BOARD_UI_PLACE_ESC") == "1")
         {
             await auto.KeyAsync(Hex1bKey.P);
-            await auto.WaitUntilTextAsync("place in slot 1-9", TimeSpan.FromSeconds(2));
+            await auto.WaitUntilTextAsync("place in slot 1-9 0-=", TimeSpan.FromSeconds(2));
             await auto.EscapeAsync();
-            await auto.WaitUntilTextAsync("arrows/digits select", TimeSpan.FromSeconds(2));
+            await auto.WaitUntilTextAsync("arrows/1-9 0-= select", TimeSpan.FromSeconds(2));
         }
 
         using var snapshot = auto.CreateSnapshot();
@@ -132,7 +132,7 @@ internal static class Dashboard
                 state.SelectedOverflow = overflow.Count - 1;
             if (state.SelectedOverflow >= 0 && overflow.Count == 0)
                 state.SelectedOverflow = -1;
-            if (state.SelectedSlot < 1 || state.SelectedSlot > 9)
+            if (state.SelectedSlot < 1 || state.SelectedSlot > BoardStore.SlotCount)
                 state.SelectedSlot = 1;
             var occupied = state.SelectedOverflow >= 0
                 ? overflow[state.SelectedOverflow]
@@ -225,7 +225,7 @@ internal static class Dashboard
             {
                 var children = new List<Hex1bWidget>
                 {
-                    v.WrapPanel(w => Enumerable.Range(1, 9).Select(slot =>
+                    v.WrapPanel(w => Enumerable.Range(1, BoardStore.SlotCount).Select(slot =>
                     {
                         var session = sessions.Find(s => s.Slot == slot);
                         var marked = state.SelectedOverflow < 0 && slot == state.SelectedSlot;
@@ -361,7 +361,7 @@ internal static class Dashboard
             var children = new List<Hex1bWidget>();
             if (state.Stable)
             {
-                for (var slot = 1; slot <= 9; slot++)
+                for (var slot = 1; slot <= BoardStore.SlotCount; slot++)
                 {
                     var session = sessions.Find(s => s.Slot == slot);
                     var mark = state.SelectedOverflow < 0 && slot == state.SelectedSlot ? ">" : " ";
@@ -525,6 +525,9 @@ internal static class Dashboard
             var chosen = digit;
             b.Key(DigitKey(chosen)).Global().Action(() => OnDigit(sessions, state, chosen), "Slot");
         }
+        b.Key(Hex1bKey.D0).Global().Action(() => OnDigit(sessions, state, 10), "Slot");
+        b.Key(Hex1bKey.OemMinus).Global().Action(() => OnDigit(sessions, state, 11), "Slot");
+        b.Key(Hex1bKey.OemPlus).Global().Action(() => OnDigit(sessions, state, 12), "Slot");
         b.Key(Hex1bKey.Enter).Global().Action(() => state.Details = !state.Details, "Details");
         b.Key(Hex1bKey.Escape).Global().Action(() =>
         {
@@ -570,7 +573,7 @@ internal static class Dashboard
 
     static void ClickSession(List<SessionState> sessions, DashState state, SessionState session)
     {
-        if (session.Slot is >= 1 and <= 9)
+        if (session.Slot is >= 1 and <= BoardStore.SlotCount)
         {
             ClickSlot(sessions, state, session.Slot, session);
             return;
@@ -660,11 +663,11 @@ internal static class Dashboard
 
     static string Hint(DashState state) =>
         state.Moving
-            ? "place in slot 1-9   Esc cancel"
-            : "arrows/digits select   J jump   V view   M mode   P place   D defrag   L link   Q quit";
+            ? "place in slot 1-9 0-=   Esc cancel"
+            : "arrows/1-9 0-= select   J jump   V view   M mode   P place   D defrag   L link   Q quit";
 
     static List<SessionState> Overflow(List<SessionState> sessions) =>
-        sessions.Where(s => s.Slot is < 1 or > 9).OrderBy(Replay.DisplayName).ThenBy(s => s.SessionId).ToList();
+        sessions.Where(s => s.Slot is < 1 or > BoardStore.SlotCount).OrderBy(Replay.DisplayName).ThenBy(s => s.SessionId).ToList();
 
     static void MoveSelection(List<SessionState> sessions, DashState state, int delta)
     {
@@ -687,7 +690,7 @@ internal static class Dashboard
             if (next < 0)
             {
                 state.SelectedOverflow = -1;
-                SelectSlot(sessions, state, 9);
+                SelectSlot(sessions, state, BoardStore.SlotCount);
                 return;
             }
 
@@ -698,7 +701,7 @@ internal static class Dashboard
         }
 
         var slot = state.SelectedSlot + delta;
-        if (slot > 9 && overflow.Count > 0)
+        if (slot > BoardStore.SlotCount && overflow.Count > 0)
         {
             state.SelectedOverflow = 0;
             state.SelectedSessionId = overflow[0].SessionId;
@@ -733,8 +736,8 @@ internal static class Dashboard
     {
         if (slot < 1)
             slot = 1;
-        if (slot > 9)
-            slot = 9;
+        if (slot > BoardStore.SlotCount)
+            slot = BoardStore.SlotCount;
         state.SelectedSlot = slot;
         state.SelectedOverflow = -1;
         var session = sessions.Find(s => s.Slot == slot);

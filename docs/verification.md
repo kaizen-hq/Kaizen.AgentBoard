@@ -31,6 +31,7 @@
 - headless dashboard capture shows stable cards and each card's state
 - a headless click selects the displayed empty slot, and Enter still opens Details
 - Esc cancels place mode
+- a thirteenth live session waits in overflow, and defrag packs twelve slots
 - idle and working cards keep the same height
 - jump declines a stale Ghostty destination
 
