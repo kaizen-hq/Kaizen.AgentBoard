@@ -169,12 +169,7 @@ internal static class Dashboard
     {
         RefreshLayoutSize(state);
         if (!state.SplashDone)
-        {
-            if (state.SplashStartedAt != default && DateTimeOffset.UtcNow - state.SplashStartedAt >= TimeSpan.FromMilliseconds(7000))
-                state.SplashDone = true;
-            else
-                return BuildSplash(ctx, store, state);
-        }
+            return BuildSplash(ctx, store, state);
         var view = Replay.Build(store);
         var live = Replay.Live(view.Sessions);
         var sessions = Order(live, state.Stable);
@@ -628,9 +623,20 @@ internal static class Dashboard
 
         var elapsed = DateTimeOffset.UtcNow - state.SplashStartedAt;
         var ms = elapsed.TotalMilliseconds;
-        var agents = Replay.Live(Replay.Build(store).Sessions).OrderBy(s => s.Slot).ThenBy(Replay.DisplayName).ToList();
+        var agents = Order(Replay.Live(Replay.Build(store).Sessions), state.Stable);
         var title = Typed("AGENT BOARD", ms, startMs: 700, stepMs: 70);
-        var blink = ((int)(ms / 400) % 2) == 0;
+        const double revealStart = 3100;
+        const double revealEvery = 350;
+        const double slotStep = 250;
+        var rosterFinishedAt = revealStart + agents.Count * revealEvery;
+        var handoffDuration = Math.Max(1200, agents.Count * slotStep + 500);
+        var handoffAt = Math.Max(7000, rosterFinishedAt + 500 + handoffDuration);
+        var handoffStart = handoffAt - handoffDuration;
+        if (ms >= handoffAt)
+            state.SplashDone = true;
+
+        if (ms >= handoffStart)
+            return BuildSplashHandoff(ctx, store, state, ms, handoffStart, handoffAt, slotStep, agents);
 
         var splash = ctx.ThemePanel(
             theme => theme
@@ -642,7 +648,8 @@ internal static class Dashboard
                 {
                     v.Text(""),
                     HelpLogo(v, state),
-                    v.Text("")
+                    v.Text(""),
+                    v.Center(v.Text("PRESS ANY KEY TO SKIP"))
                 };
 
                 if (ms >= 700)
@@ -652,19 +659,21 @@ internal static class Dashboard
                         v.Center(v.Text(title))));
                 }
 
-                if (ms >= 1600)
+                if (ms >= 1400)
                 {
                     children.Add(v.Text(""));
                     children.Add(v.ThemePanel(
-                        theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.DarkGray),
-                        v.Text("  KAIZEN BOOT")));
-                    if (ms >= 2000)
-                        children.Add(v.Text("  logo ........ ok"));
-                    if (ms >= 2400)
-                        children.Add(v.Text("  AGENT BOARD . ok"));
+                        theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.Green),
+                        v.Text("  SELF TEST")));
+                    if (ms >= 1750)
+                        children.Add(v.ThemePanel(theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.Green), v.Text("  MEMORY ...... OK")));
+                    if (ms >= 2050)
+                        children.Add(v.ThemePanel(theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.Green), v.Text("  HOOKS ....... OK")));
+                    if (ms >= 2350)
+                        children.Add(v.ThemePanel(theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.Green), v.Text("  STORE ....... OK")));
                 }
 
-                if (ms >= 3000)
+                if (ms >= 2700)
                 {
                     children.Add(v.Text(""));
                     if (agents.Count == 0)
@@ -679,34 +688,101 @@ internal static class Dashboard
                         children.Add(v.ThemePanel(
                             theme => theme.Set(GlobalTheme.ForegroundColor, Hex1bColor.Yellow),
                             v.Text($"  FOUND {agents.Count} AGENTS")));
-                        var shown = Math.Min(agents.Count, Math.Max(0, (int)((ms - 3400) / 350) + 1));
-                        if (ms < 3400)
+                        var shown = Math.Min(agents.Count, Math.Max(0, (int)((ms - revealStart) / revealEvery) + 1));
+                        if (ms < revealStart)
                             shown = 0;
                         for (var i = 0; i < shown; i++)
                         {
                             var session = agents[i];
                             var label = Replay.PrimaryLabel(session);
                             var slot = session.Slot is >= 1 and <= BoardStore.SlotCount ? session.Slot.ToString() : "-";
-                            var line = $"  {slot,2}  {Replay.DisplayName(session),-22} {session.Client ?? "-",-8} {label}";
+                            var line = $"  [{slot}] {Replay.DisplayName(session)}";
+                            var details = $"      {session.Client ?? "-"} · {label}";
                             children.Add(v.ThemePanel(
                                 theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
-                                v.Text(line).Ellipsis()));
+                                v.VStack(row => [row.Text(line).Wrap(), row.Text(details).Wrap()])));
                         }
                     }
                 }
 
                 children.Add(v.Text(""));
-                if (ms >= 1800)
-                {
-                    children.Add(v.ThemePanel(
-                        theme => theme.Set(GlobalTheme.ForegroundColor, blink ? Hex1bColor.Yellow : Hex1bColor.DarkGray),
-                        v.Center(v.Text("PRESS ANY KEY"))));
-                }
 
                 return children.ToArray();
             }));
 
         return splash.RedrawAfter(80).InputBindings(b => BindSplash(b, state));
+    }
+
+    static Hex1bWidget BuildSplashHandoff(RootContext ctx, BoardStore store, DashState state, double ms, double handoffStart, double handoffAt, double slotStep, List<SessionState> agents)
+    {
+        var live = Replay.Live(Replay.Build(store).Sessions);
+        var sessions = Order(live, state.Stable);
+        var overflow = Overflow(sessions);
+        SessionState? selected;
+        if (state.Stable)
+        {
+            if (state.SelectedOverflow >= overflow.Count)
+                state.SelectedOverflow = overflow.Count - 1;
+            if (state.SelectedOverflow >= 0 && overflow.Count == 0)
+                state.SelectedOverflow = -1;
+            if (state.SelectedSlot < 1 || state.SelectedSlot > BoardStore.SlotCount)
+                state.SelectedSlot = 1;
+            selected = state.SelectedOverflow >= 0
+                ? overflow[state.SelectedOverflow]
+                : sessions.Find(s => s.Slot == state.SelectedSlot);
+            state.SelectedSessionId = selected?.SessionId;
+        }
+        else if (sessions.Count == 0 && !state.Help)
+        {
+            return ctx.Border(v =>
+            [
+                v.Text("AGENT BOARD"),
+                v.Text("No sessions yet."),
+                v.Text("Connect a client: board setup grok"),
+                v.Text("Or send a first report: board emit"),
+                v.Text("? help   Q quit")
+            ]).Title(" empty board ").InputBindings(b => BindSplash(b, state));
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(state.SelectedSessionId))
+            {
+                var keep = sessions.FindIndex(s => s.SessionId == state.SelectedSessionId);
+                if (keep >= 0)
+                    state.Selected = keep;
+            }
+            if (state.Selected >= sessions.Count)
+                state.Selected = sessions.Count - 1;
+            if (state.Selected < 0)
+                state.Selected = 0;
+            selected = sessions[state.Selected];
+            state.SelectedSessionId = selected.SessionId;
+            state.SelectedSlot = selected.Slot;
+        }
+        var revealCount = Math.Min(agents.Count, Math.Max(0, (int)((ms - handoffStart) / slotStep) + 1));
+        var revealed = sessions.Take(revealCount).ToList();
+        if (ms >= handoffAt)
+            revealed = sessions;
+
+        return ctx.VStack(v =>
+        {
+            var children = new List<Hex1bWidget>
+            {
+                HeaderBar(v, live.Count(s => Replay.Section(s) == "Needs You"),
+                    live.Count(s => Replay.PrimaryLabel(s) == "WORKING"),
+                    live.Count(s => Replay.PrimaryLabel(s) == "READY"), state)
+            };
+
+            if (state.Details)
+                children.Add(selected is null ? BuildEmptyDetails(v, state.SelectedSlot) : BuildDetails(v, selected));
+            else if (state.Cards)
+                children.Add(WithoutCardKeys(v, v.VScrollPanel(BuildCards(v, revealed, selected, state))).FillHeight());
+            else
+                children.Add(WithoutCardKeys(v, v.VScrollPanel(BuildList(v, revealed, selected, state))).FillHeight());
+
+            children.Add(Footer(v, state));
+            return children.ToArray();
+        }).InputBindings(b => BindSplash(b, state));
     }
 
     static string Typed(string text, double ms, int startMs, int stepMs)
