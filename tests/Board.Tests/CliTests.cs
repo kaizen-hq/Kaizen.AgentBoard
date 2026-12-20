@@ -245,6 +245,23 @@ public class CliTests
     }
 
     [Fact]
+    public void Mcp_check_out_does_not_hide_a_live_hook_session()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"grok-1","eventId":"g1","via":"hook:grok","kind":"session.started","data":{"client":"grok"}}""");
+        Emit(home, """{"sessionId":"grok-1","eventId":"g2","via":"hook:grok","kind":"turn.started","data":{"client":"grok","turnId":"t1"}}""");
+        Emit(home, """{"sessionId":"grok-1","eventId":"m1","via":"mcp","kind":"check_out","data":{}}""");
+        Emit(home, """{"sessionId":"grok-1","eventId":"g3","via":"hook:grok","kind":"turn.ended","data":{"client":"grok","turnId":"t1"}}""");
+
+        var json = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var sessions = doc.RootElement.GetProperty("sessions");
+        Assert.Equal(1, sessions.GetArrayLength());
+        Assert.Equal("grok-1", sessions[0].GetProperty("sessionId").GetString());
+        Assert.Equal("idle", sessions[0].GetProperty("state").GetString());
+    }
+
+    [Fact]
     public void Later_tool_activity_reopens_a_session_after_mcp_complete()
     {
         using var home = new TempHome();

@@ -23,6 +23,7 @@
 - a Grok hook receipt binds an MCP report to the calling session
 - a nearby Board tool hook pairs an unmatched MCP report
 - later tool activity reopens a session after MCP complete
+- MCP check_out does not hide a live hook session
 - Claude and Grok setup preview writes nothing
 - applying setup twice keeps existing handlers and MCP servers
 - headless dashboard capture shows stable cards and the Needs You strip

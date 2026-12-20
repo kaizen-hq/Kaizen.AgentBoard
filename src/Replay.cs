@@ -34,6 +34,7 @@ internal sealed class SessionState
     public bool Failed { get; set; }
     public bool Completed { get; set; }
     public bool Detected { get; set; }
+    public bool SawHook { get; set; }
     public string? CurrentTurnId { get; set; }
     public double? ProgressCurrent { get; set; }
     public double? ProgressTotal { get; set; }
@@ -92,6 +93,8 @@ internal static class Replay
     public static void Apply(SessionState session, BoardEvent ev)
     {
         session.LastReport = ev.At;
+        if (ev.Via.StartsWith("hook:", StringComparison.Ordinal))
+            session.SawHook = true;
         var d = ev.Data;
         if (!string.IsNullOrWhiteSpace(d.Client))
             session.Client = PreferClient(session.Client, d.Client);
@@ -139,6 +142,15 @@ internal static class Replay
                 session.Message = d.Summary ?? d.Message ?? session.Message;
                 break;
             case "check_out":
+                if (ev.Via == "mcp" && session.SawHook)
+                {
+                    session.Working = false;
+                    break;
+                }
+                session.Closed = true;
+                session.Working = false;
+                session.Permissions.Clear();
+                break;
             case "session.ended":
                 session.Closed = true;
                 session.Working = false;
