@@ -15,6 +15,12 @@ This project uses the MIT license. See [LICENSE](LICENSE).
 
 The first release is for macOS on Apple silicon.
 
+```sh
+brew install kaizen-hq/tap/board
+```
+
+Or install from the GitHub release zip:
+
 1. Download `board-0.6.3-osx-arm64.zip` and `SHA256SUMS` from the GitHub release.
 2. Check the zip: `shasum -a 256 -c SHA256SUMS`.
 3. Unzip it. Keep every file from the zip in the same folder.
