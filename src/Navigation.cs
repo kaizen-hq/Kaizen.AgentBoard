@@ -108,7 +108,7 @@ internal static class Navigation
                 return 1;
             }
 
-            if (FocusGhostty(terminalId))
+            if (DestinationMatches(session, live) && FocusGhostty(terminalId))
             {
                 Console.WriteLine($"focused slot {session.Slot}");
                 return 0;
@@ -131,6 +131,9 @@ internal static class Navigation
         Console.Error.WriteLine("Board cannot verify a unique pane. Switch to the agent terminal manually.");
         return 1;
     }
+
+    public static bool DestinationMatches(SessionState session, DetectedPane pane) =>
+        MatchPanes(session, [pane]).Count == 1;
 
     public static List<DetectedPane> MatchPanes(SessionState session, List<DetectedPane> panes)
     {

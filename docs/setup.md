@@ -58,7 +58,8 @@ above. Leave unrelated handlers and servers in place.
 
 ## Jump to an existing Codex conversation
 
-Board prefers a saved Ghostty link. If that is missing, it tries a unique
+Board prefers a saved Ghostty link when that pane still matches the
+session. If the pane was reused or the link is missing, it tries a unique
 live thread ID in the pane title, then a unique conversation name in the
 title. Ambiguous titles require the operator to choose. Board never types
 into the agent terminal.
