@@ -284,6 +284,32 @@ public class CliTests
     }
 
     [Fact]
+    public void Tenth_live_session_waits_in_overflow_until_defrag_has_room()
+    {
+        using var home = new TempHome();
+        for (var i = 1; i <= 10; i++)
+            Emit(home, "{\"sessionId\":\"s" + i + "\",\"eventId\":\"e" + i + "\",\"kind\":\"check_in\",\"data\":{\"task\":\"agent " + i + "\"}}");
+
+        var live = Run("list --json", home.BoardHome);
+        using var liveDoc = JsonDocument.Parse(live.Stdout);
+        var sessions = liveDoc.RootElement.GetProperty("sessions").EnumerateArray().ToList();
+        Assert.Equal(10, sessions.Count);
+        Assert.Equal(9, sessions.Count(s => s.GetProperty("slot").GetInt32() is >= 1 and <= 9));
+        Assert.Equal(1, sessions.Count(s => s.GetProperty("slot").GetInt32() == 0));
+
+        Emit(home, """{"sessionId":"s1","eventId":"end1","kind":"session.ended","data":{}}""");
+        var defrag = Run("defrag", home.BoardHome);
+        Assert.Equal(0, defrag.ExitCode);
+        var packed = Run("list --json", home.BoardHome);
+        using var packedDoc = JsonDocument.Parse(packed.Stdout);
+        var packedSlots = packedDoc.RootElement.GetProperty("sessions").EnumerateArray()
+            .Select(s => s.GetProperty("slot").GetInt32())
+            .OrderBy(slot => slot)
+            .ToArray();
+        Assert.Equal(Enumerable.Range(1, 9).ToArray(), packedSlots);
+    }
+
+    [Fact]
     public void Grok_hook_receipt_binds_mcp_report_to_the_calling_session()
     {
         using var home = new TempHome();

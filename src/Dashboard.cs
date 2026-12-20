@@ -76,11 +76,18 @@ internal static class Dashboard
         var view = Replay.Build(store);
         var live = Replay.Live(view.Sessions);
         var sessions = Order(live, state.Stable);
+        var overflow = Overflow(sessions);
         if (state.Stable)
         {
+            if (state.SelectedOverflow >= overflow.Count)
+                state.SelectedOverflow = overflow.Count - 1;
+            if (state.SelectedOverflow >= 0 && overflow.Count == 0)
+                state.SelectedOverflow = -1;
             if (state.SelectedSlot < 1 || state.SelectedSlot > 9)
                 state.SelectedSlot = 1;
-            var occupied = sessions.Find(s => s.Slot == state.SelectedSlot);
+            var occupied = state.SelectedOverflow >= 0
+                ? overflow[state.SelectedOverflow]
+                : sessions.Find(s => s.Slot == state.SelectedSlot);
             state.SelectedSessionId = occupied?.SessionId;
         }
         else if (sessions.Count == 0)
@@ -116,7 +123,9 @@ internal static class Dashboard
         }
 
         var selected = state.Stable
-            ? sessions.Find(s => s.Slot == state.SelectedSlot)
+            ? state.SelectedOverflow >= 0 && state.SelectedOverflow < overflow.Count
+                ? overflow[state.SelectedOverflow]
+                : sessions.Find(s => s.Slot == state.SelectedSlot)
             : sessions[state.Selected];
 
         if (state.Picker && selected is not null)
@@ -162,25 +171,48 @@ internal static class Dashboard
             if (state.Details)
                 children.Add(selected is null ? BuildEmptyDetails(v, state.SelectedSlot) : BuildDetails(v, selected));
             else if (state.Cards)
-                children.Add(v.VScrollPanel(BuildCards(v, sessions, selected, state.Stable, state.SelectedSlot)));
+                children.Add(v.VScrollPanel(BuildCards(v, sessions, selected, state.Stable, state.SelectedSlot, state.SelectedOverflow)));
             else
-                children.Add(v.VScrollPanel(BuildList(v, sessions, selected, state.Stable, state.SelectedSlot)));
+                children.Add(v.VScrollPanel(BuildList(v, sessions, selected, state.Stable, state.SelectedSlot, state.SelectedOverflow)));
 
             return children.ToArray();
         }).InputBindings(b => BindBoard(b, sessions, state, selected));
     }
 
-    static Hex1bWidget BuildCards(WidgetContext<VStackWidget> ctx, List<SessionState> sessions, SessionState? selected, bool stable, int selectedSlot)
+    static Hex1bWidget BuildCards(WidgetContext<VStackWidget> ctx, List<SessionState> sessions, SessionState? selected, bool stable, int selectedSlot, int selectedOverflow)
     {
         if (stable)
         {
-            return ctx.WrapPanel(w => Enumerable.Range(1, 9).Select(slot =>
+            var overflow = Overflow(sessions);
+            return ctx.VStack(v =>
             {
-                var session = sessions.Find(s => s.Slot == slot);
-                return session is null
-                    ? EmptyCard(w, slot, slot == selectedSlot)
-                    : Card(w, session, slot == selectedSlot);
-            }).ToArray());
+                var children = new List<Hex1bWidget>
+                {
+                    v.WrapPanel(w => Enumerable.Range(1, 9).Select(slot =>
+                    {
+                        var session = sessions.Find(s => s.Slot == slot);
+                        var marked = selectedOverflow < 0 && slot == selectedSlot;
+                        return session is null
+                            ? EmptyCard(w, slot, marked)
+                            : Card(w, session, marked);
+                    }).ToArray())
+                };
+                if (overflow.Count > 0)
+                {
+                    children.Add(v.Text("OVERFLOW"));
+                    for (var i = 0; i < overflow.Count; i++)
+                    {
+                        var session = overflow[i];
+                        var mark = i == selectedOverflow ? ">" : " ";
+                        var label = Replay.PrimaryLabel(session);
+                        children.Add(v.ThemePanel(
+                            theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
+                            v.Text($"{mark} {label,-8} {session.Client ?? "-",-8} {Replay.DisplayName(session)}  {Replay.SummaryLine(session)}").Ellipsis()));
+                    }
+                }
+
+                return children.ToArray();
+            });
         }
 
         return ctx.VStack(v =>
@@ -272,7 +304,7 @@ internal static class Dashboard
         ).FixedWidth(34).FixedHeight(6);
     }
 
-    static Hex1bWidget BuildList(WidgetContext<VStackWidget> ctx, List<SessionState> sessions, SessionState? selected, bool stable, int selectedSlot)
+    static Hex1bWidget BuildList(WidgetContext<VStackWidget> ctx, List<SessionState> sessions, SessionState? selected, bool stable, int selectedSlot, int selectedOverflow)
     {
         return ctx.VStack(v =>
         {
@@ -282,7 +314,7 @@ internal static class Dashboard
                 for (var slot = 1; slot <= 9; slot++)
                 {
                     var session = sessions.Find(s => s.Slot == slot);
-                    var mark = slot == selectedSlot ? ">" : " ";
+                    var mark = selectedOverflow < 0 && slot == selectedSlot ? ">" : " ";
                     if (session is null)
                     {
                         children.Add(v.ThemePanel(
@@ -296,6 +328,21 @@ internal static class Dashboard
                     children.Add(v.ThemePanel(
                         theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
                         v.Text(line).Ellipsis()));
+                }
+
+                var overflow = Overflow(sessions);
+                if (overflow.Count > 0)
+                {
+                    children.Add(v.Text("OVERFLOW"));
+                    for (var i = 0; i < overflow.Count; i++)
+                    {
+                        var session = overflow[i];
+                        var mark = i == selectedOverflow ? ">" : " ";
+                        var label = Replay.PrimaryLabel(session);
+                        children.Add(v.ThemePanel(
+                            theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
+                            v.Text($"{mark} ● [--] {label,-8} {session.Client ?? "-",-8} {Replay.DisplayName(session)}  {Replay.SummaryLine(session)}  {Age(session)}").Ellipsis()));
+                    }
                 }
 
                 return children.ToArray();
@@ -415,15 +462,26 @@ internal static class Dashboard
         for (var digit = 1; digit <= 9; digit++)
         {
             var chosen = digit;
-            b.Key(DigitKey(chosen)).Global().Action(() => SelectSlot(sessions, state, chosen), "Slot");
+            b.Key(DigitKey(chosen)).Global().Action(() => OnDigit(sessions, state, chosen), "Slot");
         }
         b.Key(Hex1bKey.Enter).Action(() => state.Details = !state.Details, "Details");
-        b.Key(Hex1bKey.Escape).Action(() => state.Details = false, "Back");
+        b.Key(Hex1bKey.Escape).Action(() =>
+        {
+            if (state.Moving)
+                state.Moving = false;
+            else
+                state.Details = false;
+        }, "Back");
         BindLetter(b, Hex1bKey.V, () => state.Cards = !state.Cards, "View");
         BindLetter(b, Hex1bKey.M, () => state.Stable = !state.Stable, "Mode");
         BindLetter(b, Hex1bKey.J, () => JumpSelected(selected), "Jump");
         b.Key(Hex1bKey.Spacebar).Action(() => JumpSelected(selected), "Jump");
-        BindLetter(b, Hex1bKey.D, () => OpenPicker(state, link: false), "Discover");
+        BindLetter(b, Hex1bKey.D, () => new BoardStore().Defrag(), "Defrag");
+        BindLetter(b, Hex1bKey.P, () =>
+        {
+            if (!string.IsNullOrWhiteSpace(state.SelectedSessionId))
+                state.Moving = true;
+        }, "Place");
         BindLetter(b, Hex1bKey.L, () =>
         {
             if (selected is not null)
@@ -501,20 +559,74 @@ internal static class Dashboard
     };
 
     static string Hint(DashState state) =>
-        string.IsNullOrEmpty(state.SlotDigits)
-            ? "arrows/digits select   J jump   V view   M mode   D discover   L link   Enter details   Q quit"
-            : $"slot {state.SlotDigits}   arrows/digits select   J jump   Enter details   Q quit";
+        state.Moving
+            ? "place in slot 1-9   Esc cancel"
+            : "arrows/digits select   J jump   V view   M mode   P place   D defrag   L link   Q quit";
+
+    static List<SessionState> Overflow(List<SessionState> sessions) =>
+        sessions.Where(s => s.Slot is < 1 or > 9).OrderBy(Replay.DisplayName).ThenBy(s => s.SessionId).ToList();
 
     static void MoveSelection(List<SessionState> sessions, DashState state, int delta)
     {
         state.SlotDigits = "";
         if (state.Stable)
         {
-            SelectSlot(sessions, state, state.SelectedSlot + delta);
+            MoveStableSelection(sessions, state, delta);
             return;
         }
 
         SelectIndex(sessions, state, state.Selected + delta);
+    }
+
+    static void MoveStableSelection(List<SessionState> sessions, DashState state, int delta)
+    {
+        var overflow = Overflow(sessions);
+        if (state.SelectedOverflow >= 0)
+        {
+            var next = state.SelectedOverflow + delta;
+            if (next < 0)
+            {
+                state.SelectedOverflow = -1;
+                SelectSlot(sessions, state, 9);
+                return;
+            }
+
+            state.SelectedOverflow = Math.Min(next, Math.Max(overflow.Count - 1, 0));
+            if (overflow.Count > 0)
+                state.SelectedSessionId = overflow[state.SelectedOverflow].SessionId;
+            return;
+        }
+
+        var slot = state.SelectedSlot + delta;
+        if (slot > 9 && overflow.Count > 0)
+        {
+            state.SelectedOverflow = 0;
+            state.SelectedSessionId = overflow[0].SessionId;
+            return;
+        }
+
+        SelectSlot(sessions, state, slot);
+    }
+
+    static void OnDigit(List<SessionState> sessions, DashState state, int slot)
+    {
+        if (state.Moving || state.SelectedOverflow >= 0)
+        {
+            PlaceSelected(sessions, state, slot);
+            state.Moving = false;
+            return;
+        }
+
+        SelectSlot(sessions, state, slot);
+    }
+
+    static void PlaceSelected(List<SessionState> sessions, DashState state, int slot)
+    {
+        if (string.IsNullOrWhiteSpace(state.SelectedSessionId))
+            return;
+        new BoardStore().MoveSession(state.SelectedSessionId, slot);
+        state.SelectedOverflow = -1;
+        SelectSlot(sessions, state, slot);
     }
 
     static void SelectSlot(List<SessionState> sessions, DashState state, int slot)
@@ -524,6 +636,7 @@ internal static class Dashboard
         if (slot > 9)
             slot = 9;
         state.SelectedSlot = slot;
+        state.SelectedOverflow = -1;
         var session = sessions.Find(s => s.Slot == slot);
         state.SelectedSessionId = session?.SessionId;
         if (session is not null)
@@ -628,6 +741,8 @@ internal static class Dashboard
         public bool LinkOnConfirm;
         public int Selected;
         public int SelectedSlot = 1;
+        public int SelectedOverflow = -1;
+        public bool Moving;
         public int PaneIndex;
         public string? SelectedSessionId;
         public string SlotDigits = "";

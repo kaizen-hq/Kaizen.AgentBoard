@@ -206,6 +206,44 @@ internal sealed class BoardStore
         return 0;
     }
 
+    public void MoveSession(string sessionId, int destSlot)
+    {
+        if (destSlot is < 1 or > 9)
+            return;
+
+        Replay.Build(this);
+        var slots = ReadSlots();
+        slots.Slots.TryGetValue(sessionId, out var sourceSlot);
+        var occupant = slots.Slots.FirstOrDefault(pair => pair.Value == destSlot && pair.Key != sessionId).Key;
+        if (occupant is not null)
+        {
+            if (sourceSlot is >= 1 and <= 9)
+                slots.Slots[occupant] = sourceSlot;
+            else
+                slots.Slots.Remove(occupant);
+        }
+
+        slots.Slots[sessionId] = destSlot;
+        slots.NextSlot = 1;
+        WriteSlots(slots);
+    }
+
+    public void Defrag()
+    {
+        var view = Replay.Build(this);
+        var live = Replay.Live(view.Sessions)
+            .OrderBy(s => s.Slot is >= 1 and <= 9 ? s.Slot : 100)
+            .ThenBy(s => s.SessionId, StringComparer.Ordinal)
+            .ToList();
+        var slots = ReadSlots();
+        var next = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < live.Count && i < 9; i++)
+            next[live[i].SessionId] = i + 1;
+        slots.Slots = next;
+        slots.NextSlot = 1;
+        WriteSlots(slots);
+    }
+
     public LocationFile ReadLocations()
     {
         try

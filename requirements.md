@@ -174,7 +174,10 @@ success nor failure.
 | Scroll Details | ↑ and ↓, wheel, Page Up/Down, Home/End |
 | Open Details or return | Enter or Esc |
 | Jump to a session | Click a row, press **J** or Space, or run `board jump <slot>` for any slot |
-| Discover or link a Ghostty pane on macOS | **D** or **L** |
+| Show live sessions that have no slot | List under the nine cards |
+| Place or swap the selected agent into a slot | **P**, then the destination slot number |
+| Defrag live sessions into the first slots | **D** |
+| Link the selected slot to a Ghostty pane on macOS | **L** |
 | Exit the dashboard | **Q** or Ctrl+C |
 
 ## 5. Return to the correct terminal

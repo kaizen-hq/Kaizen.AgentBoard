@@ -19,6 +19,7 @@ internal static class BoardApp
                 "mcp" => await McpHost.RunAsync(args.Skip(1).ToArray()),
                 "jump" => Jump(args.Skip(1).ToArray()),
                 "discover" => Discover(),
+                "defrag" => Defrag(),
                 "setup" => Setup.Run(args.Skip(1).ToArray()),
                 "ui-capture" => await CaptureUiAsync(),
                 _ => Unknown(args[0])
@@ -63,6 +64,7 @@ internal static class BoardApp
               board mcp [--session <id>]    Serve reporting tools over stdin/stdout
               board jump <slot>             Focus the pane for a slot
               board discover                Find supported Ghostty jobs
+              board defrag                  Pack live sessions into the first slots
               board setup <client> [--apply]
                                             Preview or apply hook and MCP setup
 
@@ -252,6 +254,13 @@ internal static class BoardApp
 
         foreach (var pane in panes)
             Console.WriteLine($"{pane.Device}\t{pane.Title}\t{pane.Pid}\t{pane.TerminalId}");
+        return 0;
+    }
+
+    static int Defrag()
+    {
+        new BoardStore().Defrag();
+        WriteSnapshot(json: false);
         return 0;
     }
 }

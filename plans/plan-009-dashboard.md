@@ -39,7 +39,9 @@ Keep the requirements keys, plus the layout toggles:
 - Digit keys select by slot, including slots above 9
 - Enter / Esc for Details
 - Click, **J**, Space, `board jump <slot>`
-- **D** / **L** for Ghostty discover and link
+- **P** place the selected agent in a slot
+- **D** defrag
+- **L** link the selected slot to a Ghostty pane
 - **V** cards/list
 - **M** stable/missions
 - **Q** or Ctrl+C exits
