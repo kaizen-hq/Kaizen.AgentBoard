@@ -30,6 +30,7 @@ public class CliTests
         Assert.Contains("BLOCKED", capture.Stdout);
         Assert.Contains("Grok Diesel", capture.Stdout);
         Assert.Contains("WORKING", capture.Stdout);
+        Assert.Contains("EMPTY", capture.Stdout);
         Assert.Contains("cards · stable", capture.Stdout);
     }
 

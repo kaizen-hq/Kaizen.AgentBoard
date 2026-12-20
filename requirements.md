@@ -170,10 +170,10 @@ success nor failure.
 
 | Operator action | Control |
 | --- | --- |
-| Select a row or scroll Details | ↑ and ↓, wheel, Page Up/Down, Home/End |
+| Select a row or card | Arrow keys, or type the slot number |
+| Scroll Details | ↑ and ↓, wheel, Page Up/Down, Home/End |
 | Open Details or return | Enter or Esc |
-| Jump to a session | Click a row, press **J** or Space, use **1–9** by slot number, or run `board jump <slot>` for any slot |
-| Cycle through sessions in Needs You | **N** |
+| Jump to a session | Click a row, press **J** or Space, or run `board jump <slot>` for any slot |
 | Discover or link a Ghostty pane on macOS | **D** or **L** |
 | Exit the dashboard | **Q** or Ctrl+C |
 

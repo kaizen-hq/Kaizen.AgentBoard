@@ -71,8 +71,9 @@ Color reinforces the label. The label remains when color is off.
 | DETECTED / IDLE | Dim, DETECTED or IDLE label |
 | ENDED | Dim, ENDED label |
 
-The header keeps the live counts: need you, working, ready. **N** cycles
-through sessions that need attention. **1–9** select by slot.
+The header keeps the live counts: need you, working, ready. Arrow keys
+move the selection across every live card. Digit keys select by slot.
+**J** jumps.
 
 **Decision:** in **stable** mode, show a Needs You strip under the header
 for now. It lists the slots that currently need a decision, in attention

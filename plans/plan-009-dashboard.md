@@ -35,10 +35,10 @@ Implement the live Hex1b dashboard. Layout follows
 
 Keep the requirements keys, plus the layout toggles:
 
-- Arrows, wheel, Page Up/Down, Home/End
+- Arrows select a card or row
+- Digit keys select by slot, including slots above 9
 - Enter / Esc for Details
-- Click, **J**, Space, **1–9**, `board jump <slot>`
-- **N** cycles Needs You
+- Click, **J**, Space, `board jump <slot>`
 - **D** / **L** for Ghostty discover and link
 - **V** cards/list
 - **M** stable/missions
