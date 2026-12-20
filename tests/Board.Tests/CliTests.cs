@@ -54,7 +54,7 @@ public class CliTests
         Assert.Contains("GROK DIESEL ....", roster.Stdout);
         Assert.Contains("JOHN RAM ....", roster.Stdout);
 
-        var handoff = Frame(6000);
+        var handoff = Frame(7000);
         Assert.Contains("AGENT BOARD", handoff.Stdout);
         Assert.Contains("Grok Diesel", handoff.Stdout);
         Assert.Contains("John Ram", handoff.Stdout);

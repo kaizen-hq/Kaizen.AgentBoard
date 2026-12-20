@@ -8,18 +8,18 @@ using Hex1b.Widgets;
 internal static partial class Dashboard
 {
     const int TitleStartMs = 200;
-    const int TitleEndMs = 1100;
+    const int LetterMs = 110;
     const int PressKeyMs = 900;
     const int SelfTestMs = 1200;
     const int SelfTestStepMs = 300;
     const int FoundMs = 2400;
     const int RowsMs = 2800;
     const int RowStepMs = 400;
-    const int HandoffMs = 5400;
-    const int CardStepMs = 300;
-    const int EmptyMs = 5600;
-    const int HandoffHoldMs = 1200;
-    const int ListHoldMs = 1500;
+    const int RosterHoldMs = 2500;
+    const int CardStepMs = 350;
+    const int EmptyDelayMs = 250;
+    const int HandoffHoldMs = 2500;
+    const int ListHoldMs = 3000;
 
     static readonly string[] SelfTest =
     [
@@ -62,8 +62,9 @@ internal static partial class Dashboard
             .ToList();
         var handoff = SplashHandoff(state, agents);
         var rowsEndMs = RowsMs + Math.Max(1, agents.Count) * RowStepMs;
+        var handoffMs = Math.Max(FoundMs, rowsEndMs) + RosterHoldMs;
         var endMs = handoff
-            ? HandoffMs + Math.Max(0, SlottedCount(agents) - 1) * CardStepMs + HandoffHoldMs
+            ? handoffMs + Math.Max(0, SlottedCount(agents) - 1) * CardStepMs + HandoffHoldMs
             : Math.Max(FoundMs, rowsEndMs) + ListHoldMs;
 
         if (state.SplashAtMs < 0 && ms >= endMs)
@@ -72,8 +73,8 @@ internal static partial class Dashboard
             return null;
         }
 
-        var screen = handoff && ms >= HandoffMs
-            ? SplashBoard(ctx, live, agents, state, ms)
+        var screen = handoff && ms >= handoffMs
+            ? SplashBoard(ctx, live, agents, state, ms - handoffMs)
             : SplashBoot(ctx, agents, state, ms);
         return screen.RedrawAfter(60).InputBindings(b => BindSplash(b, state));
     }
@@ -97,17 +98,18 @@ internal static partial class Dashboard
             {
                 var children = new List<Hex1bWidget> { HelpLogo(v, state), v.Text("") };
 
-                var reveal = Math.Clamp((ms - TitleStartMs) / (TitleEndMs - TitleStartMs), 0, 1);
+                // Type the title one letter at a time; a space costs one step like a letter.
+                const string plain = "AGENT BOARD";
+                var letters = Math.Clamp((int)Math.Floor((ms - TitleStartMs) / LetterMs) + 1, 0, plain.Length);
                 if (wide)
                 {
-                    var columns = (int)Math.Round(BlockTitle[0].Length * reveal);
+                    var columns = TitleColumns(plain[..letters]);
                     foreach (var row in BlockTitle)
                         children.Add(Colored(v, "  " + row[..columns].PadRight(row.Length), Hex1bColor.White));
                 }
                 else
                 {
-                    const string plain = "AGENT BOARD";
-                    children.Add(Colored(v, "  " + plain[..(int)Math.Round(plain.Length * reveal)], Hex1bColor.White));
+                    children.Add(Colored(v, "  " + plain[..letters], Hex1bColor.White));
                 }
 
                 children.Add(v.Text(""));
@@ -153,6 +155,10 @@ internal static partial class Dashboard
             }));
     }
 
+    // Width in block columns of the first letters, with the one-column gap after each.
+    static int TitleColumns(string typed) =>
+        typed.Length == 0 ? 0 : Math.Min(BlockTitle[0].Length, typed.Sum(c => BlockFont[c][0].Length + 1));
+
     static string ScoreLine(SessionState session, string label, bool wide)
     {
         var slot = session.Slot is >= 1 and <= BoardStore.SlotCount ? $"{session.Slot}." : "-";
@@ -168,7 +174,7 @@ internal static partial class Dashboard
     // The handoff: the header comes in and each agent snaps into its real card, in score order.
     static Hex1bWidget SplashBoard(RootContext ctx, List<SessionState> live, List<SessionState> agents, DashState state, double ms)
     {
-        var shown = 1 + (int)((ms - HandoffMs) / CardStepMs);
+        var shown = 1 + (int)(ms / CardStepMs);
         var slotted = agents.Where(s => s.Slot is >= 1 and <= BoardStore.SlotCount).ToList();
         var need = live.Count(s => Replay.Section(s) == "Needs You");
         var working = live.Count(s => Replay.PrimaryLabel(s) == "WORKING");
@@ -182,7 +188,7 @@ internal static partial class Dashboard
                 var rank = slotted.FindIndex(s => s.Slot == slot);
                 Hex1bWidget card = rank >= 0 && rank < shown
                     ? Card(w, slotted[rank], false)
-                    : ms >= EmptyMs && rank < 0
+                    : ms >= EmptyDelayMs && rank < 0
                         ? EmptyCard(w, slot, false)
                         : w.Text("").FixedWidth(34).FixedHeight(6);
                 return w.Padding(0, 1, 0, 1, card);

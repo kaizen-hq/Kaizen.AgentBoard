@@ -18,13 +18,17 @@ internal static partial class Dashboard
         };
 
         Hex1bApp? app = null;
-        using var refresh = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        // Redraw each second for ages and spinners, and every 40 ms while the splash animates.
+        using var stopRefresh = new CancellationTokenSource();
         var refreshLoop = Task.Run(async () =>
         {
             try
             {
-                while (await refresh.WaitForNextTickAsync())
+                while (true)
+                {
+                    await Task.Delay(state.SplashDone ? 1000 : 40, stopRefresh.Token);
                     app?.Invalidate();
+                }
             }
             catch (OperationCanceledException)
             {
@@ -42,7 +46,7 @@ internal static partial class Dashboard
                 })
             .Build();
         await terminal.RunAsync();
-        refresh.Dispose();
+        stopRefresh.Cancel();
         try { await refreshLoop; } catch { }
         store.WriteUi(new UiPrefs
         {
