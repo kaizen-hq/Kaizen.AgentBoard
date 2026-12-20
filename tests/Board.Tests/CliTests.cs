@@ -25,6 +25,64 @@ public class CliTests
     }
 
     [Fact]
+    public void Splash_runs_self_test_then_high_score_lines_then_hands_off_to_cards()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"a","eventId":"a1","kind":"check_in","data":{"task":"watch","name":"Grok Diesel","client":"grok"}}""");
+        Emit(home, """{"sessionId":"b","eventId":"b1","kind":"check_in","data":{"task":"build","name":"John Ram","client":"claude"}}""");
+
+        CliResult Frame(int ms, string? width = null)
+        {
+            var env = new Dictionary<string, string> { ["BOARD_UI_SPLASH"] = "1", ["BOARD_UI_SPLASH_AT"] = ms.ToString() };
+            if (width is not null)
+                env["BOARD_UI_WIDTH"] = width;
+            var frame = Run("ui-capture", home.BoardHome, env: env);
+            Assert.Equal(0, frame.ExitCode);
+            return frame;
+        }
+
+        var early = Frame(1000);
+        Assert.Contains("█████", early.Stdout);
+        Assert.Contains("PRESS ANY KEY", early.Stdout);
+        Assert.DoesNotContain("SELF TEST", early.Stdout);
+
+        var roster = Frame(4000);
+        Assert.Contains("SELF TEST   MEMORY ...... OK", roster.Stdout);
+        Assert.Contains("HOOKS ....... OK", roster.Stdout);
+        Assert.Contains("STORE ....... OK", roster.Stdout);
+        Assert.Contains("FOUND 2 AGENTS", roster.Stdout);
+        Assert.Contains("GROK DIESEL ....", roster.Stdout);
+        Assert.Contains("JOHN RAM ....", roster.Stdout);
+
+        var handoff = Frame(6000);
+        Assert.Contains("AGENT BOARD", handoff.Stdout);
+        Assert.Contains("Grok Diesel", handoff.Stdout);
+        Assert.Contains("John Ram", handoff.Stdout);
+        Assert.Contains("· EMPTY", handoff.Stdout);
+        Assert.DoesNotContain("SELF TEST", handoff.Stdout);
+
+        var narrow = Frame(4000, "40");
+        Assert.Contains("AGENT BOARD", narrow.Stdout);
+        Assert.Contains("GROK DIESEL", narrow.Stdout);
+        Assert.DoesNotContain("█████", narrow.Stdout);
+
+        var full = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_SPLASH"] = "1" });
+        Assert.Equal(0, full.ExitCode);
+        Assert.Contains("[?] help", full.Stdout);
+        Assert.Contains("Grok Diesel", full.Stdout);
+    }
+
+    [Fact]
+    public void Splash_on_an_empty_board_says_no_agents_found()
+    {
+        using var home = new TempHome();
+        var frame = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_SPLASH"] = "1", ["BOARD_UI_SPLASH_AT"] = "5000" });
+        Assert.Equal(0, frame.ExitCode);
+        Assert.Contains("NO AGENTS FOUND", frame.Stdout);
+        Assert.Contains("board setup grok", frame.Stdout);
+    }
+
+    [Fact]
     public void Dashboard_capture_shows_stable_cards_and_card_state()
     {
         using var home = new TempHome();

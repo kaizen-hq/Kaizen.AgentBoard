@@ -4,7 +4,7 @@ using Hex1b.Input;
 using Hex1b.Theming;
 using Hex1b.Widgets;
 
-internal static class Dashboard
+internal static partial class Dashboard
 {
     public static async Task<int> RunAsync()
     {
@@ -13,7 +13,8 @@ internal static class Dashboard
         var state = new DashState
         {
             Cards = prefs.View != "list",
-            Stable = prefs.Mode != "missions"
+            Stable = prefs.Mode != "missions",
+            SplashDone = Environment.GetEnvironmentVariable("BOARD_SPLASH") == "0"
         };
 
         Hex1bApp? app = null;
@@ -54,7 +55,11 @@ internal static class Dashboard
     public static async Task<string> CaptureAsync(int width = 110, int height = 36)
     {
         var store = new BoardStore();
-        var state = new DashState();
+        var state = new DashState
+        {
+            SplashDone = Environment.GetEnvironmentVariable("BOARD_UI_SPLASH") != "1",
+            SplashAtMs = int.TryParse(Environment.GetEnvironmentVariable("BOARD_UI_SPLASH_AT"), out var splashAt) ? splashAt : -1
+        };
         await using var terminal = Hex1bTerminal.CreateBuilder()
             .WithHeadless()
             .WithDimensions(width, height)
@@ -68,6 +73,25 @@ internal static class Dashboard
 
         var run = terminal.RunAsync();
         var auto = new Hex1bTerminalAutomator(terminal, TimeSpan.FromSeconds(5));
+        if (state.SplashAtMs >= 0)
+        {
+            // One frozen splash frame: draw it, read it, then skip the splash and quit.
+            await Task.Delay(700);
+            using var frame = auto.CreateSnapshot();
+            var frameText = frame.GetScreenText();
+            await auto.KeyAsync(Hex1bKey.Spacebar);
+            await auto.WaitUntilTextAsync("[?] help", TimeSpan.FromSeconds(3));
+            await auto.KeyAsync(Hex1bKey.Q);
+            await run;
+            return frameText;
+        }
+
+        if (!state.SplashDone)
+        {
+            await auto.WaitUntilTextAsync("PRESS ANY KEY");
+            await auto.WaitUntilTextAsync("[?] help", TimeSpan.FromSeconds(12));
+        }
+
         await auto.WaitUntilTextAsync("AGENT BOARD");
         if (int.TryParse(Environment.GetEnvironmentVariable("BOARD_UI_CLICK"), out var clickSlot))
         {
@@ -144,6 +168,8 @@ internal static class Dashboard
     static Hex1bWidget Build(RootContext ctx, BoardStore store, DashState state)
     {
         RefreshLayoutSize(state);
+        if (!state.SplashDone && BuildSplash(ctx, store, state) is { } splash)
+            return splash;
         var view = Replay.Build(store);
         var live = Replay.Live(view.Sessions);
         var sessions = Order(live, state.Stable);
@@ -1112,6 +1138,9 @@ internal static class Dashboard
         public int LayoutWidth = 110;
         public int LayoutHeight = 36;
         public bool FixedLayoutSize;
+        public bool SplashDone = true;
+        public DateTimeOffset SplashStartedAt;
+        public int SplashAtMs = -1;
         public List<DetectedPane> Panes = [];
     }
 }
