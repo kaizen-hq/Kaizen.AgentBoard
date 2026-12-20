@@ -32,8 +32,9 @@ This plan creates the empty command surface. Later plans fill in behavior.
 ## Shape
 
 ```
-Board.csproj
-Program.cs
+Board.slnx
+src/Board.csproj
+src/Program.cs
 src/
 docs/
 requirements.md

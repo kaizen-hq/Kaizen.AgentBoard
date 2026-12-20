@@ -175,7 +175,7 @@ public class CliTests
     static string BoardExe()
     {
         var dir = AppContext.BaseDirectory;
-        var candidate = Path.GetFullPath(Path.Combine(dir, "..", "..", "..", "..", "..", "bin", "Debug", "net11.0", "board"));
+        var candidate = Path.GetFullPath(Path.Combine(dir, "..", "..", "..", "..", "..", "src", "bin", "Debug", "net11.0", "board"));
         if (File.Exists(candidate))
             return candidate;
         var published = Path.GetFullPath(Path.Combine(dir, "board"));

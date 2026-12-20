@@ -8,8 +8,8 @@ agents on the same computer.
 Requires .NET SDK 11.0.101.
 
 ```sh
-dotnet build Board.csproj
-dotnet publish Board.csproj -c Release -r osx-arm64 --self-contained -o artifacts/osx-arm64
+dotnet build Board.slnx
+dotnet publish src/Board.csproj -c Release -r osx-arm64 --self-contained -o artifacts/osx-arm64
 ```
 
 Keep `libhex1binterop.dylib` beside the published `board` executable for
