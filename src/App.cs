@@ -44,7 +44,9 @@ internal static class BoardApp
 
     static async Task<int> CaptureUiAsync()
     {
-        Console.WriteLine(await Dashboard.CaptureAsync());
+        var width = int.TryParse(Environment.GetEnvironmentVariable("BOARD_UI_WIDTH"), out var parsedWidth) ? parsedWidth : 110;
+        var height = int.TryParse(Environment.GetEnvironmentVariable("BOARD_UI_HEIGHT"), out var parsedHeight) ? parsedHeight : 36;
+        Console.WriteLine(await Dashboard.CaptureAsync(width, height));
         return 0;
     }
 

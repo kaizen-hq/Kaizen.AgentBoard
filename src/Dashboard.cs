@@ -99,6 +99,17 @@ internal static class Dashboard
             await auto.WaitUntilTextAsync($"▸ {SlotTitle(1 + columns)}", TimeSpan.FromSeconds(2));
         }
 
+        if (Environment.GetEnvironmentVariable("BOARD_UI_HELP") == "1")
+        {
+            await auto.TypeAsync("?");
+            await auto.WaitUntilTextAsync("Kaizenio, Inc.", TimeSpan.FromSeconds(2));
+            if (Environment.GetEnvironmentVariable("BOARD_UI_HELP_ESC") == "1")
+            {
+                await auto.EscapeAsync();
+                await auto.WaitUntilTextAsync("[?] help", TimeSpan.FromSeconds(2));
+            }
+        }
+
         using var snapshot = auto.CreateSnapshot();
         var text = snapshot.GetScreenText();
         await auto.KeyAsync(Hex1bKey.Q);
@@ -150,7 +161,7 @@ internal static class Dashboard
                 : sessions.Find(s => s.Slot == state.SelectedSlot);
             state.SelectedSessionId = occupied?.SessionId;
         }
-        else if (sessions.Count == 0)
+        else if (sessions.Count == 0 && !state.Help)
         {
             return ctx.Border(v =>
             [
@@ -158,10 +169,11 @@ internal static class Dashboard
                 v.Text("No sessions yet."),
                 v.Text("Connect a client: board setup grok"),
                 v.Text("Or send a first report: board emit"),
-                v.Text("Q quit")
+                v.Text("? help   Q quit")
             ]).Title(" empty board ").InputBindings(b =>
             {
                 BindLetter(b, Hex1bKey.Q, c => c.RequestStop(), "Quit");
+                BindHelp(b, state);
             });
         }
         else
@@ -188,6 +200,8 @@ internal static class Dashboard
                 : sessions.Find(s => s.Slot == state.SelectedSlot)
             : sessions[state.Selected];
 
+        if (state.Help)
+            return BuildHelp(ctx, state);
         if (state.Picker && selected is not null)
             return BuildPicker(ctx, state, selected);
         if (state.Picker)
@@ -203,6 +217,8 @@ internal static class Dashboard
             {
                 v.InfoBar(bar =>
                 [
+                    bar.Section(" K·", BrandOrange),
+                    bar.Divider(" "),
                     bar.Section("AGENT BOARD", Hex1bColor.Black, Hex1bColor.Cyan),
                     bar.Divider("  "),
                     bar.Section($"{need} need you", Hex1bColor.Black, need > 0 ? Hex1bColor.Yellow : Hex1bColor.Gray),
@@ -222,7 +238,7 @@ internal static class Dashboard
             else
                 children.Add(WithoutCardKeys(v, v.VScrollPanel(BuildList(v, sessions, selected, state))).FillHeight());
 
-            children.Add(v.Text(Hint(state)).Ellipsis());
+            children.Add(Footer(v, state));
             return children.ToArray();
         }).InputBindings(b => BindBoard(b, sessions, state, selected));
     }
@@ -548,6 +564,8 @@ internal static class Dashboard
         {
             if (state.Moving)
                 state.Moving = false;
+            else if (state.Help)
+                state.Help = false;
             else
                 state.Details = false;
         }, "Back");
@@ -566,6 +584,94 @@ internal static class Dashboard
             if (selected is not null)
                 OpenPicker(state, focus: false);
         }, "Link");
+        BindHelp(b, state);
+    }
+
+    static void BindHelp(InputBindingsBuilder b, DashState state)
+    {
+        b.Key(Hex1bKey.OemQuestion).Global().Action(() => state.Help = !state.Help, "Help");
+        b.Shift().Key(Hex1bKey.OemQuestion).Global().Action(() => state.Help = !state.Help, "Help");
+        b.Key(Hex1bKey.F1).Global().Action(() => state.Help = !state.Help, "Help");
+    }
+
+    static Hex1bWidget BuildHelp(RootContext ctx, DashState state)
+    {
+        return ctx.VStack(v =>
+        [
+            v.InfoBar(bar =>
+            [
+                bar.Section(" K·", BrandOrange),
+                bar.Divider(" "),
+                bar.Section("AGENT BOARD", Hex1bColor.Black, Hex1bColor.Cyan),
+                bar.Divider("  "),
+                bar.Section("help")
+            ]),
+            HelpLogo(v, state),
+            v.Text("Watch Grok, Claude, and Codex from one terminal."),
+            v.Text("Board never types into an agent pane."),
+            v.Text(""),
+            v.Text("States"),
+            v.Text("  ! BLOCKED, QUESTION, APPROVAL, FAILED"),
+            v.Text("  ● WORKING"),
+            v.Text("  ✓ READY for five minutes, then IDLE"),
+            v.Text("  · EMPTY"),
+            v.Text(""),
+            v.Text("Slots"),
+            v.Text("  A live session keeps its slot. An ended session frees it."),
+            v.Text("  Select with 1-9, 0 for 10, - for 11, and = for 12."),
+            v.Text("  A thirteenth live session waits in OVERFLOW."),
+            v.Text(""),
+            v.Text("Keys"),
+            v.Text("  Arrows and slot keys select. Enter opens Details."),
+            v.Text("  Click, J, or Space jumps. L links a Ghostty pane and leaves focus here."),
+            v.Text("  P places or swaps. D defrags. V cards/list. M stable/missions."),
+            v.Text("  ? help. Esc closes help or Details. Q quit."),
+            v.Text(""),
+            v.Text("© 2026 Kaizenio, Inc."),
+            v.Text("Esc close   Q quit")
+        ]).InputBindings(b =>
+        {
+            BindLetter(b, Hex1bKey.Q, c => c.RequestStop(), "Quit");
+            BindHelp(b, state);
+            b.Key(Hex1bKey.Escape).Global().Action(() => state.Help = false, "Close");
+        });
+    }
+
+    static Hex1bWidget HelpLogo<TParent>(WidgetContext<TParent> ctx, DashState state)
+        where TParent : Hex1bWidget
+    {
+        try
+        {
+            var wide = state.LayoutWidth >= 50;
+            var logo = wide ? KaizenLogo.Wordmark.Value : KaizenLogo.Monogram.Value;
+            var width = wide ? 42 : 8;
+            var height = wide ? 4 : 4;
+            return ctx.KgpImage(
+                logo.Rgba,
+                logo.Width,
+                logo.Height,
+                fallback => fallback.VStack(f => wide
+                    ?
+                    [
+                        f.Text("  ▄▄▄▄"),
+                        f.Text("  █ ▀█   KAIZEN.IO"),
+                        f.Text("  █▄•█"),
+                        f.Text("")
+                    ]
+                    :
+                    [
+                        f.Text("▄▄▄▄"),
+                        f.Text("█ ▀█"),
+                        f.Text("█▄•█"),
+                        f.Text("")
+                    ]),
+                width,
+                height).Fit();
+        }
+        catch (Exception)
+        {
+            return ctx.Text("K·  KAIZEN.IO");
+        }
     }
 
     static Hex1bWidget Clickable<TParent>(WidgetContext<TParent> ctx, Hex1bWidget child, Action click)
@@ -676,13 +782,71 @@ internal static class Dashboard
         _ => 9
     };
 
-    static string Hint(DashState state) =>
+    static readonly Hex1bColor BrandOrange = Hex1bColor.FromRgb(249, 54, 16);
+
+    static Hex1bWidget Footer(WidgetContext<VStackWidget> ctx, DashState state) =>
+        ctx.VStack(v => HintLines(state).Select(line => (Hex1bWidget)v.Text(line)).ToArray());
+
+    static string[] HintLines(DashState state)
+    {
+        var width = Math.Max(1, state.LayoutWidth > 0 ? state.LayoutWidth : 110);
+        return StretchHint(HintItems(state), width);
+    }
+
+    static string[] HintItems(DashState state) =>
         state.Moving
-            ? "place in slot   [1-9] [0] [-] [=]   [Esc] cancel"
-            : "[↑↓←→] [1-9 0-=] select  [J] jump  [↵] open  [V] view  [M] mode  [P] place  [D] defrag  [L] link  [Q] quit";
+            ? ["place in slot", "[1-9]", "[0]", "[-]", "[=]", "[Esc] cancel"]
+            : ["[↑↓←→][1-9 0-=] select", "[J] jump", "[↵] open", "[V] view", "[M] mode", "[P] place", "[D] defrag", "[L] link", "[?] help", "[Q] quit"];
+
+    static string[] StretchHint(string[] items, int width)
+    {
+        var lines = new List<List<string>>();
+        var current = new List<string>();
+        var used = 0;
+        foreach (var item in items)
+        {
+            var next = current.Count == 0 ? item.Length : used + 1 + item.Length;
+            if (current.Count > 0 && next > width)
+            {
+                lines.Add(current);
+                current = [item];
+                used = item.Length;
+                continue;
+            }
+
+            current.Add(item);
+            used = next;
+        }
+
+        if (current.Count > 0)
+            lines.Add(current);
+
+        return lines.Select(line => StretchLine(line, width)).ToArray();
+    }
+
+    static string StretchLine(List<string> items, int width)
+    {
+        if (items.Count == 1)
+            return items[0];
+
+        var used = items.Sum(item => item.Length);
+        var gaps = items.Count - 1;
+        var extra = Math.Max(gaps, width - used);
+        var gap = extra / gaps;
+        var rem = extra % gaps;
+        var line = new System.Text.StringBuilder();
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (i > 0)
+                line.Append(' ', gap + (i <= rem ? 1 : 0));
+            line.Append(items[i]);
+        }
+
+        return line.ToString();
+    }
 
     static string CardTitle(int slot, string label, bool selected) =>
-        $"{(selected ? "▸" : " ")} {SlotTitle(slot)}  {StateMark(label)} {label}";
+        $" {(selected ? "▸" : " ")} {SlotTitle(slot)}  {StateMark(label)} {label} ";
 
     static string SlotTitle(int slot) => slot switch
     {
@@ -797,7 +961,7 @@ internal static class Dashboard
         var height = state.LayoutHeight > 0 ? state.LayoutHeight : 36;
         var columns = ColumnsForWidth(width);
         var rows = (BoardStore.SlotCount + columns - 1) / columns;
-        if (3 + rows * 7 > height)
+        if (2 + HintLines(state).Length + rows * 7 > height)
             columns = ColumnsForWidth(width - 1);
         return columns;
     }
@@ -939,6 +1103,7 @@ internal static class Dashboard
         public bool Cards = true;
         public bool Stable = true;
         public bool Details;
+        public bool Help;
         public bool Picker;
         public bool FocusOnConfirm;
         public int Selected;

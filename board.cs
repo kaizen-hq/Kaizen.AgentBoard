@@ -14,9 +14,11 @@
 #:include src/Dashboard.cs
 #:include src/Hooks.cs
 #:include src/Json.cs
+#:include src/Logo.cs
 #:include src/McpHost.cs
 #:include src/Models.cs
 #:include src/Names.cs
+#:include src/Png.cs
 #:include src/Navigation.cs
 #:include src/Protocol.cs
 #:include src/Replay.cs

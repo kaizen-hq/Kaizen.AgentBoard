@@ -42,11 +42,15 @@ public class CliTests
         Assert.Contains("EMPTY", capture.Stdout);
         Assert.Contains("cards · stable", capture.Stdout);
         Assert.Contains("[J] jump", capture.Stdout);
+        Assert.Contains("[?] help", capture.Stdout);
+        Assert.Contains("K·", capture.Stdout);
         Assert.Contains("10 [0]", capture.Stdout);
         Assert.Contains("11 [-]", capture.Stdout);
         Assert.Contains("12 [=]", capture.Stdout);
         Assert.Contains("! BLOCKED", capture.Stdout);
         Assert.Contains("● WORKING", capture.Stdout);
+        Assert.Contains(" WORKING ", capture.Stdout);
+        Assert.Contains(" EMPTY ", capture.Stdout);
 
         var clicked = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_CLICK"] = "3" });
         Assert.Equal(0, clicked.ExitCode);
@@ -64,6 +68,27 @@ public class CliTests
         var down = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_DOWN"] = "1" });
         Assert.Equal(0, down.ExitCode);
         Assert.Contains("▸ 4", down.Stdout);
+
+        var help = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_HELP"] = "1" });
+        Assert.Equal(0, help.ExitCode);
+        Assert.Contains("KAIZEN.IO", help.Stdout);
+        Assert.Contains("© 2026 Kaizenio, Inc.", help.Stdout);
+        Assert.Contains("never types into an agent pane", help.Stdout);
+
+        var helpEsc = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string>
+        {
+            ["BOARD_UI_HELP"] = "1",
+            ["BOARD_UI_HELP_ESC"] = "1"
+        });
+        Assert.Equal(0, helpEsc.ExitCode);
+        Assert.Contains("[?] help", helpEsc.Stdout);
+        Assert.DoesNotContain("Kaizenio, Inc.", helpEsc.Stdout);
+
+        var narrow = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_WIDTH"] = "70" });
+        Assert.Equal(0, narrow.ExitCode);
+        Assert.Contains("[J] jump", narrow.Stdout);
+        Assert.Contains("[Q] quit", narrow.Stdout);
+        Assert.Contains("[?] help", narrow.Stdout);
     }
 
     [Fact]
