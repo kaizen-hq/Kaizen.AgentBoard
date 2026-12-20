@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.6.1", result.Stdout.Trim());
+        Assert.Equal("0.6.2", result.Stdout.Trim());
     }
 
     [Fact]
@@ -640,6 +640,27 @@ public class CliTests
         Assert.Equal("failed", State(home));
         Emit(home, """{"sessionId":"s","eventId":"2","kind":"turn.started","data":{"turnId":"t2"}}""");
         Assert.Equal("working", State(home));
+    }
+
+    [Fact]
+    public void Codex_rename_shows_the_newest_name_from_the_session_index()
+    {
+        using var home = new TempHome();
+        var codex = Path.Combine(home.Home, ".codex");
+        Directory.CreateDirectory(codex);
+        File.WriteAllLines(Path.Combine(codex, "session_index.jsonl"),
+        [
+            """{"id":"thread-1","thread_name":"Mary had a Lamb","updated_at":"2026-12-20T03:49:37Z"}""",
+            """{"id":"thread-2","thread_name":"Other","updated_at":"2026-12-20T04:00:00Z"}""",
+            """{"id":"thread-1","thread_name":"Mary Lamb","updated_at":"2026-12-20T21:51:32Z"}""",
+            """{"id":"thread-1","thread_name":"Stale copy","updated_at":"2026-12-19T00:00:00Z"}"""
+        ]);
+        Emit(home, """{"sessionId":"thread-1","eventId":"1","kind":"turn.started","data":{"client":"codex","turnId":"t1"}}""");
+
+        var list = Run("list", home.BoardHome, home: home.Home);
+        Assert.Equal(0, list.ExitCode);
+        Assert.Contains("Mary Lamb", list.Stdout);
+        Assert.DoesNotContain("Mary had a Lamb", list.Stdout);
     }
 
     [Fact]

@@ -71,25 +71,43 @@ internal static class SessionNames
         if (!File.Exists(path))
             return null;
 
+        // The index is append-only: a /rename adds a line for the same thread. Use the newest
+        // entry by updated_at, and the later line when the times are equal or missing.
+        string? name = null;
+        var newest = DateTimeOffset.MinValue;
         try
         {
             foreach (var line in File.ReadLines(path))
             {
                 if (string.IsNullOrWhiteSpace(line) || !line.Contains(sessionId, StringComparison.Ordinal))
                     continue;
-                using var doc = JsonDocument.Parse(line);
-                var root = doc.RootElement;
-                var id = Str(root, "id") ?? Str(root, "thread_id") ?? Str(root, "session_id");
-                if (!string.Equals(id, sessionId, StringComparison.Ordinal))
-                    continue;
-                return Str(root, "thread_name") ?? Str(root, "title") ?? Str(root, "name");
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    var root = doc.RootElement;
+                    var id = Str(root, "id") ?? Str(root, "thread_id") ?? Str(root, "session_id");
+                    if (!string.Equals(id, sessionId, StringComparison.Ordinal))
+                        continue;
+                    var title = Str(root, "thread_name") ?? Str(root, "title") ?? Str(root, "name");
+                    if (string.IsNullOrWhiteSpace(title))
+                        continue;
+                    var at = DateTimeOffset.TryParse(Str(root, "updated_at"), out var parsed) ? parsed : DateTimeOffset.MinValue;
+                    if (at >= newest)
+                    {
+                        newest = at;
+                        name = title;
+                    }
+                }
+                catch (JsonException)
+                {
+                }
             }
         }
-        catch
+        catch (IOException)
         {
         }
 
-        return null;
+        return name;
     }
 
     static string? ReadJsonString(string path, string property)

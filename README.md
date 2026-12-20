@@ -1,6 +1,6 @@
 # Agent Board
 
-Version 0.6.1
+Version 0.6.2
 
 Agent Board lets one person dedicate a terminal to monitoring multiple
 agents on the same computer.
@@ -11,11 +11,11 @@ This project uses the MIT license. See [LICENSE](LICENSE).
 
 The first release is for macOS on Apple silicon.
 
-1. Download `board-0.6.1-osx-arm64.zip` and `SHA256SUMS` from the GitHub release.
+1. Download `board-0.6.2-osx-arm64.zip` and `SHA256SUMS` from the GitHub release.
 2. Check the zip: `shasum -a 256 -c SHA256SUMS`.
 3. Unzip it. Keep every file from the zip in the same folder.
 4. Put that folder on `PATH`, or call `board` by its full path.
-5. Run `board --version`. It prints `0.6.1`.
+5. Run `board --version`. It prints `0.6.2`.
 6. Preview client setup, then apply it:
 
 ```sh
@@ -37,7 +37,7 @@ operator asks for 1.0.0.
 
 The first version came from the commit count on `main`. At 60 commits the
 version was 0.6.0. The minor number is the commit count divided by 10. The
-patch number is the remainder. The current version is 0.6.1.
+patch number is the remainder. The current version is 0.6.2.
 
 When you change the product, bump the version in the same change:
 
