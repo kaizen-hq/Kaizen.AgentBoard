@@ -221,6 +221,8 @@ explain how to switch manually. Report focus success only after confirmation.
   conflicting IDs and ambiguous matches. See the supported
   [title formats](setup.md#jump-to-an-existing-codex-conversation).
   If jump cannot verify a unique pane, **J** opens the pane picker.
+  The picker lists the panes whose titles match the session first, says
+  how many match, and starts the mark on the first match.
 - **Manual linking.** Let the operator stay in Board, browse live panes by
   window, tab, title and device, and select with arrows or a click. A
   unique explicit `codex resume` ID may suggest a pane. Require **Enter**

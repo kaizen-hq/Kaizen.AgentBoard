@@ -151,6 +151,13 @@ internal static class Navigation
         return matches.Count > 1 ? JumpOutcome.Ambiguous : JumpOutcome.Unverified;
     }
 
+    // Picker order: the panes that match the session come first, each group in discovery order.
+    public static (List<DetectedPane> Panes, int Matches) PickerOrder(SessionState session, List<DetectedPane> panes)
+    {
+        var matches = MatchPanes(session, panes);
+        return ([.. matches, .. panes.Where(p => !matches.Contains(p))], matches.Count);
+    }
+
     public static bool DestinationMatches(SessionState session, DetectedPane pane) =>
         MatchPanes(session, [pane]).Count == 1;
 

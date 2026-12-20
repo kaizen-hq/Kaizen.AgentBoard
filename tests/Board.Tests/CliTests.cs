@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.6.4", result.Stdout.Trim());
+        Assert.Equal("0.6.5", result.Stdout.Trim());
     }
 
     [Fact]
@@ -607,7 +607,9 @@ public class CliTests
     {
         using var home = new TempHome();
         Emit(home, """{"sessionId":"claude-1","eventId":"1","kind":"check_in","data":{"task":"wait","name":"John Ram","client":"claude"}}""");
+        // Ghostty lists a pane that does not match first; the picker puts the matches first.
         var env = Panes(home,
+            "w1||t0||term-0||Grok Diesel - grok||/tmp||50||/dev/ttys001",
             "w1||t1||term-1||◐ John Ram||/tmp||100||/dev/ttys002",
             "w1||t2||term-2||John Ram | agent-build||/tmp||200||/dev/ttys003");
 
@@ -615,8 +617,12 @@ public class CliTests
         var picker = Run("ui-capture", home.BoardHome, env: env);
         Assert.Equal(0, picker.ExitCode);
         Assert.Contains("Choose a Ghostty pane for slot 1", picker.Stdout);
-        Assert.Contains("/dev/ttys002", picker.Stdout);
-        Assert.Contains("/dev/ttys003", picker.Stdout);
+        Assert.Contains("2 panes match this session. They are first.", picker.Stdout);
+        var rows = picker.Stdout.Split('\n').Where(l => l.Contains("/dev/ttys")).ToList();
+        Assert.Equal(3, rows.Count);
+        Assert.Contains("▸ /dev/ttys002", rows[0]);
+        Assert.Contains("/dev/ttys003", rows[1]);
+        Assert.Contains("/dev/ttys001", rows[2]);
 
         env["BOARD_UI_JUMP"] = "cancel";
         var back = Run("ui-capture", home.BoardHome, env: env);

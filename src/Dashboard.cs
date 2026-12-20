@@ -843,6 +843,10 @@ internal static partial class Dashboard
                     : $"Link slot {selected.Slot} to a Ghostty pane"),
                 v.Text("Enter confirm   Esc cancel   U unlink   R refresh")
             };
+            if (state.PaneMatches > 0)
+                lines.Add(v.Text(state.PaneMatches == 1
+                    ? "1 pane matches this session. It is first."
+                    : $"{state.PaneMatches} panes match this session. They are first."));
             if (state.Panes.Count == 0)
                 lines.Add(v.Text("No Ghostty panes found. Switch manually."));
             for (var i = 0; i < state.Panes.Count; i++)
@@ -859,7 +863,7 @@ internal static partial class Dashboard
             b.Key(Hex1bKey.Escape).Global().Action(() => state.Picker = false, "Cancel");
             b.Key(Hex1bKey.DownArrow).Global().Action(() => state.PaneIndex++, "Next");
             b.Key(Hex1bKey.UpArrow).Global().Action(() => state.PaneIndex--, "Prev");
-            BindLetter(b, Hex1bKey.R, () => state.Panes = Navigation.Discover(), "Refresh");
+            BindLetter(b, Hex1bKey.R, () => { LoadPanes(state, selected); state.PaneIndex = 0; }, "Refresh");
             BindLetter(b, Hex1bKey.U, () => { Navigation.Unlink(selected.SessionId); state.View = null; }, "Unlink");
             b.Key(Hex1bKey.Enter).Global().Action(() =>
             {
@@ -917,7 +921,7 @@ internal static partial class Dashboard
         BindLetter(b, Hex1bKey.L, () =>
         {
             if (selected is not null)
-                OpenPicker(state, focus: false);
+                OpenPicker(state, selected, focus: false);
         }, "Link");
         BindHelp(b, state);
     }
@@ -1069,16 +1073,20 @@ internal static partial class Dashboard
         if (selected is null)
             return;
         if (Navigation.TryJump(selected) != JumpOutcome.Focused)
-            OpenPicker(state, focus: true);
+            OpenPicker(state, selected, focus: true);
     }
 
-    static void OpenPicker(DashState state, bool focus)
+    static void OpenPicker(DashState state, SessionState session, bool focus)
     {
-        state.Panes = Navigation.Discover();
+        LoadPanes(state, session);
         state.Picker = true;
         state.FocusOnConfirm = focus;
         state.PaneIndex = 0;
     }
+
+    // Matching panes come first, so the mark starts on the first match.
+    static void LoadPanes(DashState state, SessionState session) =>
+        (state.Panes, state.PaneMatches) = Navigation.PickerOrder(session, Navigation.Discover());
 
     static Hex1bColor StateColor(string label) => label switch
     {
@@ -1484,5 +1492,6 @@ internal static partial class Dashboard
         public long ViewAt;
         public List<SessionState>? SplashLive;
         public List<DetectedPane> Panes = [];
+        public int PaneMatches;
     }
 }
