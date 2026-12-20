@@ -160,6 +160,25 @@ public class CliTests
         Assert.True(File.Exists(Path.Combine(home.Home, ".grok", "hooks", "board.json")));
     }
 
+    [Fact]
+    public void Grok_setup_apply_creates_mcp_servers_when_missing()
+    {
+        using var home = new TempHome();
+        var config = Path.Combine(home.Home, ".grok", "config.toml");
+        Directory.CreateDirectory(Path.GetDirectoryName(config)!);
+        File.WriteAllText(config, """
+            [cli]
+            channel = "stable"
+            """);
+
+        var apply = Run("setup grok --apply", home.BoardHome, home: home.Home);
+        Assert.Equal(0, apply.ExitCode);
+        var text = File.ReadAllText(config);
+        Assert.Contains("channel", text);
+        Assert.Contains("mcp_servers", text);
+        Assert.Contains("board", text);
+    }
+
     static string State(TempHome home)
     {
         var json = Run("list --json", home.BoardHome);

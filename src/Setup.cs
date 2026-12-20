@@ -173,7 +173,12 @@ internal static class Setup
                 ?? throw new InvalidOperationException($"invalid TOML in {path}");
         }
 
-        if (model["mcp_servers"] is not TomlTable servers)
+        TomlTable servers;
+        if (model.TryGetValue("mcp_servers", out var existing) && existing is TomlTable table)
+        {
+            servers = table;
+        }
+        else
         {
             servers = new TomlTable();
             model["mcp_servers"] = servers;
