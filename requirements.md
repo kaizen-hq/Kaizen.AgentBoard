@@ -168,7 +168,12 @@ success nor failure.
   session displayed when the operator selected it.
 - Show the slot, status, name, client, task, current question or status,
   progress and age. Larger cards also show the progress bar, the rest of
-  a long question and the project. Measure age from the primary question, the first
+  a long question and the project.
+- With a chosen card grid, size the cards to fit the window, from 12 × 3
+  up to 72 × 14 cells. A narrow card title drops the slot key hint, then
+  the state word, and keeps the slot and the state symbol. Scroll, with a scroll bar that follows the
+  selection, only when the cards would be smaller. A short card keeps the
+  name and the state first. Auto flows 34 × 7 cards. Measure age from the primary question, the first
   pending approval or the last report, in that order. Adapt to resizing
   and narrow terminals. Use readable text labels with or without color.
   Restore terminal input and display settings on exit.

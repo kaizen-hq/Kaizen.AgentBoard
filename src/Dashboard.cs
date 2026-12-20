@@ -400,13 +400,16 @@ internal static partial class Dashboard
         public bool Wide => Columns > VisibleColumns;
     }
 
-    // The auto grid flows these cards; a fixed grid grows its cards between the minimum and maximum.
+    // The auto grid flows cards of this size.
     const int MinCardWidth = 34;
     const int MinCardHeight = 7;
+    // A fixed grid sizes its cards to the window, between these limits. Below the floor it scrolls:
+    // 12 columns hold the shortest title (" ▸ 10 ! ") with a border cell on each side, and a few
+    // letters of the name; 3 rows hold the name.
+    const int FloorCardWidth = 12;
+    const int FloorCardHeight = 3;
     const int MaxCardWidth = 72;
     const int MaxCardHeight = 14;
-    // A terminal cell is about twice as tall as it is wide; height ≥ width ÷ 4.5 keeps a card about 2 : 1.
-    const double ShapeDivisor = 4.5;
 
     // 0 is auto; otherwise a divisor of the slot count, so every row of the grid is full.
     static int[] GridChoices() =>
@@ -444,9 +447,10 @@ internal static partial class Dashboard
         var rows = BoardStore.SlotCount / columns;
         CardSize Fit(int usable)
         {
-            var w = Math.Clamp(usable / columns - 1, MinCardWidth, MaxCardWidth);
-            var h = Math.Max(avail / rows - 1, (int)Math.Round(w / ShapeDivisor));
-            return new CardSize(w, Math.Clamp(h, MinCardHeight, MaxCardHeight));
+            // The requested grid fits whenever its cards can stay at or above the floor.
+            var w = Math.Clamp(usable / columns - 1, FloorCardWidth, MaxCardWidth);
+            var h = Math.Clamp(avail / rows - 1, FloorCardHeight, MaxCardHeight);
+            return new CardSize(w, h);
         }
 
         var usable = width;
@@ -548,7 +552,7 @@ internal static partial class Dashboard
     {
         var label = Replay.PrimaryLabel(session);
         var color = StateColor(label);
-        var title = CardTitle(session.Slot, label, selected);
+        var title = CardTitle(session.Slot, label, selected, size.Width);
         return ctx.ThemePanel(
             theme =>
             {
@@ -569,12 +573,27 @@ internal static partial class Dashboard
                     ? card.HStack(h => [h.Spinner(), h.Text(" working")])
                     : card.Text($"{StateMark(label)} {label.ToLowerInvariant()}");
 
+                var nowText = now.Count > 0 ? now[0] : "";
+                // A short card keeps the most important lines: name, state, now, client and age, task.
+                if (lines < 5)
+                {
+                    var shortRows = new List<Hex1bWidget>();
+                    if (lines >= 4)
+                        shortRows.Add(card.Text(ClientAge(session, Math.Max(1, inner - 2))).Ellipsis());
+                    shortRows.Add(card.Text(Replay.DisplayName(session)).Ellipsis());
+                    if (lines >= 3)
+                        shortRows.Add(card.Text(nowText).Ellipsis());
+                    if (lines >= 2)
+                        shortRows.Add(meter);
+                    return shortRows.ToArray();
+                }
+
                 var rows = new List<Hex1bWidget>
                 {
                     card.Text(ClientAge(session, inner - 2)).Ellipsis(),
                     card.Text(Replay.DisplayName(session)).Ellipsis(),
                     card.Text(Replay.TaskLine(session)).Ellipsis(),
-                    card.Text(now.Count > 0 ? now[0] : "").Ellipsis()
+                    card.Text(nowText).Ellipsis()
                 };
                 foreach (var extra in ExtraLines(session, now, inner).Take(Math.Max(0, lines - 5)))
                     rows.Add(card.Text(extra).Ellipsis());
@@ -648,14 +667,14 @@ internal static partial class Dashboard
         where TParent : Hex1bWidget
     {
         var color = selected ? Hex1bColor.White : Hex1bColor.DarkGray;
-        var title = CardTitle(slot, "EMPTY", selected);
+        var title = CardTitle(slot, "EMPTY", selected, size.Width);
         return ctx.ThemePanel(
             theme => theme
                 .Set(GlobalTheme.ForegroundColor, color)
                 .Set(BorderTheme.BorderColor, color)
                 .Set(BorderTheme.TitleColor, color),
             ctx.Border(card => Enumerable.Range(0, size.Height - 2)
-                .Select(row => row == 1 ? card.Center(card.Text("·")) : (Hex1bWidget)card.Text(""))
+                .Select(row => row == Math.Min(1, size.Height - 3) ? card.Center(card.Text("·")) : (Hex1bWidget)card.Text(""))
                 .ToArray()).Title(title).FixedWidth(size.Width).FixedHeight(size.Height)
         ).FixedWidth(size.Width).FixedHeight(size.Height);
     }
@@ -1141,8 +1160,20 @@ internal static partial class Dashboard
         return line.ToString();
     }
 
-    static string CardTitle(int slot, string label, bool selected) =>
-        $" {(selected ? "▸" : " ")} {SlotTitle(slot)}  {StateMark(label)} {label} ";
+    // The full title, or a shorter one for a narrow card: first without the slot key hint,
+    // then with the state symbol only. Each keeps at least one border cell on both sides.
+    static string CardTitle(int slot, string label, bool selected, int width = MinCardWidth)
+    {
+        var mark = selected ? "▸" : " ";
+        var room = width - 4;
+        var full = $" {mark} {SlotTitle(slot)}  {StateMark(label)} {label} ";
+        if (full.Length <= room)
+            return full;
+        var noKey = $" {mark} {slot}  {StateMark(label)} {label} ";
+        if (noKey.Length <= room)
+            return noKey;
+        return $" {mark} {slot} {StateMark(label)} ";
+    }
 
     static string SlotTitle(int slot) => slot switch
     {

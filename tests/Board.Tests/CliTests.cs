@@ -98,12 +98,44 @@ public class CliTests
     {
         using var home = new TempHome();
         SeedGrid(home);
-        var frame = Run("ui-capture", home.BoardHome, env: Ui(1, 200, 50, ("BOARD_UI_DOWN", "8")));
+        var frame = Run("ui-capture", home.BoardHome, env: Ui(1, 200, 36, ("BOARD_UI_DOWN", "8")));
         Assert.Equal(0, frame.ExitCode);
         Assert.Contains("1×12", frame.Stdout);
         Assert.Equal(72, CardBox(frame.Stdout, "▸ 9").Width);
         Assert.DoesNotContain("Grok Diesel", frame.Stdout);
         Assert.Contains("▉", frame.Stdout);
+    }
+
+    [Fact]
+    public void Requested_grid_shrinks_its_cards_to_fit_before_it_scrolls()
+    {
+        using var home = new TempHome();
+        SeedGrid(home);
+        // One pane of a split Ghostty window: 4 columns of 34 do not fit in 123, but smaller cards do.
+        var frame = Run("ui-capture", home.BoardHome, env: Ui(4, 123, 40));
+        Assert.Equal(0, frame.ExitCode);
+        Assert.Contains("4×3", frame.Stdout);
+        var card = CardBox(frame.Stdout, "▸ 1");
+        Assert.True(card.Width < 34, $"card {card}");
+        Assert.Equal(card, CardBox(frame.Stdout, "  12 [=]"));
+        Assert.DoesNotContain("■", frame.Stdout);
+        Assert.DoesNotContain("▉", frame.Stdout);
+
+        // Six columns by two rows in a short window: short cards keep the name and the state.
+        var low = Run("ui-capture", home.BoardHome, env: Ui(6, 160, 14));
+        Assert.Equal(0, low.ExitCode);
+        Assert.Contains("Grok Diesel", low.Stdout);
+        Assert.Contains("12 [=]", low.Stdout);
+        Assert.DoesNotContain("▉", low.Stdout);
+
+        // Twelve columns in 160: narrow cards show the slot and the state symbol only.
+        var narrow = Run("ui-capture", home.BoardHome, env: Ui(12, 160, 30));
+        Assert.Equal(0, narrow.ExitCode);
+        Assert.Contains("12×1", narrow.Stdout);
+        Assert.DoesNotContain("■", narrow.Stdout);
+        Assert.Contains("▸ 1 ● ", narrow.Stdout);
+        Assert.Contains(" 12 · ", narrow.Stdout);
+        Assert.DoesNotContain("WORKING", narrow.Stdout.Split('\n')[1]);
     }
 
     [Fact]

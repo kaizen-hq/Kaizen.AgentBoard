@@ -1,6 +1,6 @@
 # ADR-0023: Balanced card grids that fill the screen and scroll, never shrink
 
-**Status:** Accepted  
+**Status:** Accepted; card size superseded by [ADR-0027](0027-grid-fits-first.md)  
 **Date:** 2026-12-20
 
 ## Context

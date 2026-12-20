@@ -32,6 +32,7 @@ Work in this repo is tracked as numbered plans. Numbers only go up.
 | [plan-016](plan-016-ndjson-event-store.md) | NDJSON event store | Done |
 | [plan-017](plan-017-board-prune.md) | Board prune | Draft |
 | [plan-018](plan-018-card-grid.md) | Card grid | Done |
+| [plan-019](plan-019-grid-fits-first.md) | Grid fits first | Done |
 
 ## Suggested order
 

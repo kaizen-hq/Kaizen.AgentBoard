@@ -34,7 +34,8 @@ Architecture and product decisions for Agent Board, one file each.
 | [ADR-0020](0020-replay-cache.md) | Read only new lines, and replay at most every 250 ms | Accepted | 2026-12-20 |
 | [ADR-0021](0021-subagents-end.md) | A stopped subagent ends at once | Accepted | 2026-12-20 |
 | [ADR-0022](0022-placed-slots-survive.md) | A placed slot survives while its session has no stored events | Accepted | 2026-12-20 |
-| [ADR-0023](0023-card-grid.md) | Balanced card grids that fill the screen and scroll, never shrink | Accepted | 2026-12-20 |
+| [ADR-0023](0023-card-grid.md) | Balanced card grids that fill the screen and scroll, never shrink | Card size superseded by ADR-0027 | 2026-12-20 |
 | [ADR-0024](0024-manual-prune.md) | Prune removes events only when the operator asks | Proposed | 2026-12-20 |
 | [ADR-0025](0025-dev-workflow.md) | Build in worktrees, commit when asked, stay local | Accepted | 2026-12-20 |
 | [ADR-0026](0026-ste-style.md) | Write documents in Simplified Technical English | Accepted | 2026-12-19 |
+| [ADR-0027](0027-grid-fits-first.md) | A requested grid fits the window before it scrolls | Accepted | 2026-12-20 |
