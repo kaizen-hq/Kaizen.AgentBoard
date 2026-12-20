@@ -25,7 +25,7 @@ Work in this repo is tracked as numbered plans. Numbers only go up.
 | [plan-009](plan-009-dashboard.md) | Dashboard | Done |
 | [plan-010](plan-010-ghostty-navigation.md) | Ghostty navigation | Done |
 | [plan-011](plan-011-client-setup.md) | Client setup | Done |
-| [plan-012](plan-012-acceptance-tests.md) | Acceptance tests | Partial |
+| [plan-012](plan-012-acceptance-tests.md) | Acceptance tests | Done (cmux row moved to plan-014, ADR-0028) |
 | [plan-013](plan-013-native-publish.md) | Native publish | Done |
 | [plan-014](plan-014-later-hosts-and-roadmap.md) | Later hosts and roadmap | Draft |
 | [plan-015](plan-015-local-model-coach.md) | Local model coach | Branch `board-coach` |

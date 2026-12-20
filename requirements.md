@@ -1,6 +1,6 @@
 # Agent Board requirements
 
-**Current behavior · December 20, 2026 · Local build `d87faa8`**
+**Current behavior · December 20, 2026 · Local build `1e9a931`**
 
 This document describes current behavior. The reasons for each choice
 are in [decisions/](decisions/README.md). The plans in [plans/](plans/README.md)
@@ -233,10 +233,10 @@ explain how to switch manually. Report focus success only after confirmation.
 
 ### Other hosts
 
-cmux uses its own local socket. Verify the foreground job and the
-workspace and surface pair, select the workspace, focus the surface
-and confirm both IDs. Never route a cmux target through standalone
-Ghostty. Other hosts retain manual navigation.
+Board has no cmux adapter yet. A cmux adapter is part of
+[plan-014](plans/plan-014-later-hosts-and-roadmap.md)
+([ADR-0028](decisions/0028-cmux-deferred.md)). Other hosts, cmux
+included, use manual navigation.
 
 ## 6. Configure clients and protect local data
 
@@ -272,21 +272,21 @@ Ghostty. Other hosts retain manual navigation.
 
 ## 7. Build and support boundaries
 
-The [file-based application](../board.cs) uses C# 15, .NET 11, Hex1b,
+The [file-based application](board.cs) uses C# 15, .NET 11, Hex1b,
 the MCP C# SDK and Tomlyn. Publish Native AOT builds per operating system
 and CPU. Keep the matching Hex1b native library beside the executable
-for interactive use. [Build instructions](../README.md#build-from-source)
-and [verification evidence](verification.md) cover the exact packages.
+for interactive use. [Build instructions](README.md#build-from-source)
+and [verification evidence](docs/verification.md) cover the exact packages.
 
 | Target or integration | Current evidence |
 | --- | --- |
 | macOS on Apple silicon | Native build and dashboard exercised. Real Ghostty discovery, grouping and focus verified. Ghostty scripting may need macOS Automation access. |
 | Linux ARM64 and x64 | Native packages exercised in Linux containers. x64 ran under emulation. Standalone Ghostty focus is macOS-specific. |
 | Windows | A planned `board.exe` target. Packaging, terminal behavior and focus remain unverified. |
-| cmux | Adapter tested against a simulated socket. Live focus remains unverified. |
+| cmux | Not supported. Planned in plan-014. |
 | Codex CLI, Claude Code and Grok Build | Hook and MCP adapters implemented. Local client tests used disposable profiles and scripted model replies. Actual reporting depends on client configuration and agent participation. |
 
-The [roadmap](../plans/README.md) tracks additional terminals and clients,
+The [roadmap](plans/README.md) tracks additional terminals and clients,
 expandable subagent trees, history and search, inactivity detection,
 desktop alerts, replies from Board and remote agents. Those features
 are outside the current requirements.
@@ -295,8 +295,13 @@ are outside the current requirements.
 
 | Scenario | Expected result | Checks |
 | --- | --- | --- |
-| Two agents use the same name and folder. One asks a question while Board is closed. | On reopening, Board shows two stable slots. Only the requester needs attention. | [Codex](../tests/codex_smoke.py), [concurrency](../tests/cli.py) |
-| An agent asks a blocking question, receives a follow-up, then asks again. | The row moves from BLOCKED to WORKING and back to BLOCKED. The same request appears once. | [Replay](../tests/Core.cs), [dashboard](../tests/dashboard.py) |
-| Two matched Ghostty panes acquire the same title and no distinct thread IDs remain visible. | Both detections return. Jump asks the operator to choose. Cancelling preserves focus. | [Live Ghostty test](../tests/ghostty_codex.py) |
-| A terminal job exits or a cmux surface changes workspace. | Board declines the stale destination and leaves the request open. | [Navigation](../tests/navigation.py), [cmux](../tests/cmux.py) |
-| A client already has hooks and another MCP server. | Preview changes nothing. Applying twice preserves those entries and adds Board once. | [Setup](../tests/setup.py) |
+| Two agents use the same name and folder. One asks a question while Board is closed. | On reopening, Board shows two stable slots. Only the requester needs attention. | `Two_sessions_keep_stable_slots_and_only_requester_needs_attention` |
+| An agent asks a blocking question, receives a follow-up, then asks again. | The row moves from BLOCKED to WORKING and back to BLOCKED. The same request appears once. | `Blocking_question_follow_up_then_same_request_returns` |
+| Two matched Ghostty panes acquire the same title and no distinct thread IDs remain visible. | Both detections return. Jump asks the operator to choose. Cancelling preserves focus. Titles match when both contain the same session ID or conversation name. The panes do not need identical titles or the same agent process. | `Jump_asks_to_choose_when_two_pane_titles_match_one_session`, `Ambiguous_jump_in_the_dashboard_lists_both_panes_and_cancel_returns_to_the_board`, live check in [verification](docs/verification.md) |
+| A Ghostty pane closes, or its terminal job exits. | Board declines the stale destination and leaves the request open. | `Jump_declines_a_closed_ghostty_pane_and_leaves_the_request_open`, `Jump_declines_a_pane_whose_job_exited_and_leaves_the_request_open` |
+| A client already has hooks and another MCP server. | Preview changes nothing. Applying twice preserves those entries and adds Board once. | `Setup_preview_writes_nothing_and_apply_is_idempotent`, `Codex_setup_preview_and_apply_preserve_existing_mcp`, `Grok_setup_preview_and_apply_preserve_existing_mcp` |
+
+The checks are tests in [tests/Board.Tests/CliTests.cs](tests/Board.Tests/CliTests.cs). `BOARD_PANES_FILE` gives the
+tests a fixed list of Ghostty panes in place of a live Ghostty. The cmux
+stale-destination row moved to plan-014 with the cmux adapter
+([ADR-0028](decisions/0028-cmux-deferred.md)).

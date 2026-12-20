@@ -151,6 +151,18 @@ internal static partial class Dashboard
             await Task.Delay(200);
         }
 
+        if (Environment.GetEnvironmentVariable("BOARD_UI_JUMP") is { } jump && jump != "")
+        {
+            // J jumps from the selected card; with no unique pane the picker asks the operator to choose.
+            await auto.KeyAsync(Hex1bKey.J);
+            await auto.WaitUntilTextAsync("Choose a Ghostty pane", TimeSpan.FromSeconds(15));
+            if (jump == "cancel")
+            {
+                await auto.EscapeAsync();
+                await auto.WaitUntilTextAsync("[?] help", TimeSpan.FromSeconds(5));
+            }
+        }
+
         if (Environment.GetEnvironmentVariable("BOARD_UI_LINK") is { } link && link != "")
         {
             // L opens the pane picker; "keys" then moves in it and cancels back to the board.

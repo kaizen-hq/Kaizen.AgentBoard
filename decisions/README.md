@@ -39,3 +39,4 @@ Architecture and product decisions for Agent Board, one file each.
 | [ADR-0025](0025-dev-workflow.md) | Build in worktrees, commit when asked, stay local | Accepted | 2026-12-20 |
 | [ADR-0026](0026-ste-style.md) | Write documents in Simplified Technical English | Accepted | 2026-12-19 |
 | [ADR-0027](0027-grid-fits-first.md) | A requested grid fits the window before it scrolls | Accepted | 2026-12-20 |
+| [ADR-0028](0028-cmux-deferred.md) | cmux acceptance waits for the cmux adapter | Accepted | 2026-12-20 |

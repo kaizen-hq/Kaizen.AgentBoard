@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.6.3", result.Stdout.Trim());
+        Assert.Equal("0.6.4", result.Stdout.Trim());
     }
 
     [Fact]
@@ -533,20 +533,97 @@ public class CliTests
         Assert.Equal(0, liveDoc.RootElement.GetProperty("sessions").GetArrayLength());
     }
 
-    [Fact]
-    public void Jump_declines_a_stale_ghostty_destination()
+    static Dictionary<string, string> Panes(TempHome home, params string[] lines)
     {
-        using var home = new TempHome();
-        Emit(home, """{"sessionId":"claude-1","eventId":"1","kind":"check_in","data":{"task":"wait","client":"claude"}}""");
+        var file = Path.Combine(home.BoardHome, "panes.txt");
+        Directory.CreateDirectory(home.BoardHome);
+        File.WriteAllLines(file, lines);
+        return new Dictionary<string, string> { ["BOARD_PANES_FILE"] = file };
+    }
+
+    static void SaveDestination(TempHome home, string session, string terminalId, int pid)
+    {
         var locations = Path.Combine(home.BoardHome, "locations");
         Directory.CreateDirectory(locations);
-        File.WriteAllText(Path.Combine(locations, "locations.json"), """
-            {"locations":{"claude-1":{"host":"ghostty","terminalId":"missing-terminal","pid":1}}}
-            """);
+        File.WriteAllText(Path.Combine(locations, "locations.json"),
+            "{\"locations\":{\"" + session + "\":{\"host\":\"ghostty\",\"terminalId\":\"" + terminalId + "\",\"pid\":" + pid + "}}}");
+    }
 
-        var jump = Run("jump 1", home.BoardHome);
+    [Fact]
+    public void Jump_declines_a_closed_ghostty_pane_and_leaves_the_request_open()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"claude-1","eventId":"1","kind":"check_in","data":{"task":"wait","name":"John Ram","client":"claude"}}""");
+        Emit(home, """{"sessionId":"claude-1","eventId":"2","kind":"request_attention","data":{"question":"Ship it?","blocking":true,"requestId":"r1"}}""");
+        SaveDestination(home, "claude-1", "missing-terminal", 1);
+        var env = Panes(home, "w1||t1||other-terminal||Grok Diesel - grok||/tmp||200||/dev/ttys001");
+
+        var jump = Run("jump 1", home.BoardHome, env: env);
         Assert.NotEqual(0, jump.ExitCode);
         Assert.Contains("stale destination", jump.Stderr);
+        Assert.Equal("blocked", State(home));
+    }
+
+    [Fact]
+    public void Jump_declines_a_pane_whose_job_exited_and_leaves_the_request_open()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"claude-1","eventId":"1","kind":"check_in","data":{"task":"wait","name":"John Ram","client":"claude"}}""");
+        Emit(home, """{"sessionId":"claude-1","eventId":"2","kind":"request_attention","data":{"question":"Ship it?","blocking":true,"requestId":"r1"}}""");
+        SaveDestination(home, "claude-1", "term-1", 100);
+        // The same pane still exists, but a different process now runs in it.
+        var env = Panes(home, "w1||t1||term-1||John Ram||/tmp||999||/dev/ttys002");
+
+        var jump = Run("jump 1", home.BoardHome, env: env);
+        Assert.NotEqual(0, jump.ExitCode);
+        Assert.Contains("stale destination", jump.Stderr);
+        Assert.Equal("blocked", State(home));
+    }
+
+    [Fact]
+    public void Jump_asks_to_choose_when_two_pane_titles_match_one_session()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"claude-1","eventId":"1","kind":"check_in","data":{"task":"wait","name":"John Ram","client":"claude"}}""");
+        // Different titles and processes; both contain the conversation name.
+        var byName = Panes(home,
+            "w1||t1||term-1||◐ John Ram||/tmp||100||/dev/ttys002",
+            "w1||t2||term-2||John Ram | agent-build||/tmp||200||/dev/ttys003",
+            "w1||t3||term-3||Grok Diesel - grok||/tmp||300||/dev/ttys004");
+        var jump = Run("jump 1", home.BoardHome, env: byName);
+        Assert.NotEqual(0, jump.ExitCode);
+        Assert.Contains("several Ghostty panes match", jump.Stderr);
+
+        var byId = Panes(home,
+            "w1||t1||term-1||resume claude-1||/tmp||100||/dev/ttys002",
+            "w2||t1||term-9||tail claude-1.log||/tmp||900||/dev/ttys009");
+        jump = Run("jump 1", home.BoardHome, env: byId);
+        Assert.NotEqual(0, jump.ExitCode);
+        Assert.Contains("several Ghostty panes match", jump.Stderr);
+    }
+
+    [Fact]
+    public void Ambiguous_jump_in_the_dashboard_lists_both_panes_and_cancel_returns_to_the_board()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"claude-1","eventId":"1","kind":"check_in","data":{"task":"wait","name":"John Ram","client":"claude"}}""");
+        var env = Panes(home,
+            "w1||t1||term-1||◐ John Ram||/tmp||100||/dev/ttys002",
+            "w1||t2||term-2||John Ram | agent-build||/tmp||200||/dev/ttys003");
+
+        env["BOARD_UI_JUMP"] = "1";
+        var picker = Run("ui-capture", home.BoardHome, env: env);
+        Assert.Equal(0, picker.ExitCode);
+        Assert.Contains("Choose a Ghostty pane for slot 1", picker.Stdout);
+        Assert.Contains("/dev/ttys002", picker.Stdout);
+        Assert.Contains("/dev/ttys003", picker.Stdout);
+
+        env["BOARD_UI_JUMP"] = "cancel";
+        var back = Run("ui-capture", home.BoardHome, env: env);
+        Assert.Equal(0, back.ExitCode);
+        Assert.Contains("[?] help", back.Stdout);
+        Assert.DoesNotContain("Choose a Ghostty pane", back.Stdout);
+        Assert.False(File.Exists(Path.Combine(home.BoardHome, "locations", "locations.json")));
     }
 
     [Fact]
@@ -668,11 +745,14 @@ public class CliTests
     {
         using var home = new TempHome();
         Emit(home, """{"sessionId":"s1","eventId":"1","kind":"check_in","data":{"task":"t","name":"Grok Diesel","client":"grok"}}""");
-        var picker = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_LINK"] = "1" });
+        var env = Panes(home, "w1||t1||term-1||Grok Diesel - grok||/tmp||100||/dev/ttys001");
+        env["BOARD_UI_LINK"] = "1";
+        var picker = Run("ui-capture", home.BoardHome, env: env);
         Assert.Equal(0, picker.ExitCode);
         Assert.Contains("Link slot 1 to a Ghostty pane", picker.Stdout);
 
-        var back = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_LINK"] = "keys" });
+        env["BOARD_UI_LINK"] = "keys";
+        var back = Run("ui-capture", home.BoardHome, env: env);
         Assert.Equal(0, back.ExitCode);
         Assert.Contains("[?] help", back.Stdout);
         Assert.DoesNotContain("Enter confirm", back.Stdout);

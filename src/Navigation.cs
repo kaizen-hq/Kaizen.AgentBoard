@@ -24,9 +24,12 @@ internal static class Navigation
 {
     public static List<DetectedPane> Discover()
     {
-        var panes = new List<DetectedPane>();
+        // Tests and live checks can supply panes in the osascript line format instead of asking Ghostty.
+        if (Environment.GetEnvironmentVariable("BOARD_PANES_FILE") is { Length: > 0 } fake)
+            return ParsePanes(File.Exists(fake) ? File.ReadAllText(fake) : "");
+
         if (!OperatingSystem.IsMacOS())
-            return panes;
+            return [];
 
         try
         {
@@ -59,26 +62,33 @@ internal static class Navigation
                   return out
                 end tell
                 """;
-            var output = Osascript(script);
-            foreach (var line in output.Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                var parts = line.Split("||");
-                if (parts.Length < 3)
-                    continue;
-                panes.Add(new DetectedPane
-                {
-                    WindowId = parts[0],
-                    TabId = parts[1],
-                    TerminalId = parts[2],
-                    Title = parts.Length > 3 ? parts[3] : parts[2],
-                    WorkingDirectory = parts.Length > 4 ? parts[4] : null,
-                    Pid = parts.Length > 5 && int.TryParse(parts[5], out var pid) ? pid : 0,
-                    Device = parts.Length > 6 && !string.IsNullOrWhiteSpace(parts[6]) ? parts[6] : parts[2]
-                });
-            }
+            return ParsePanes(Osascript(script));
         }
         catch
         {
+            return [];
+        }
+    }
+
+    // One pane per line: window||tab||terminal||title||cwd||pid||tty.
+    public static List<DetectedPane> ParsePanes(string output)
+    {
+        var panes = new List<DetectedPane>();
+        foreach (var line in output.Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = line.Split("||");
+            if (parts.Length < 3)
+                continue;
+            panes.Add(new DetectedPane
+            {
+                WindowId = parts[0],
+                TabId = parts[1],
+                TerminalId = parts[2],
+                Title = parts.Length > 3 ? parts[3] : parts[2],
+                WorkingDirectory = parts.Length > 4 ? parts[4] : null,
+                Pid = parts.Length > 5 && int.TryParse(parts[5], out var pid) ? pid : 0,
+                Device = parts.Length > 6 && !string.IsNullOrWhiteSpace(parts[6]) ? parts[6] : parts[2]
+            });
         }
 
         return panes;

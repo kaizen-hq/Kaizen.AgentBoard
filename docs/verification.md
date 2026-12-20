@@ -1,6 +1,6 @@
 # Verification
 
-**Date:** December 19, 2026  
+**Date:** December 20, 2026  
 **Machine:** macOS Apple silicon  
 **SDK:** .NET 11.0.101
 
@@ -35,7 +35,21 @@
 - Esc cancels place mode
 - a thirteenth live session waits in overflow, and defrag packs twelve slots
 - idle and working cards keep the same height
-- jump declines a stale Ghostty destination
+- jump declines a closed Ghostty pane, and a pane where a different
+  process now runs, and the request stays open
+- two pane titles that contain one session's name or ID make jump ask the
+  operator to choose; the dashboard picker lists both panes, and Esc
+  returns to the board without a link
+- the link picker opens, takes Down, Up and Esc, and Enter links the
+  marked pane
+- a renamed Codex conversation shows its newest name
+- each event is one NDJSON line in one owner-only file per session;
+  concurrent writers keep every line whole; a cut-off last line is skipped
+- card grids: auto flow, balanced fixed grids, fit down to 12 × 3, then
+  scroll; **G** and `board --columns`
+
+Jump and picker tests set `BOARD_PANES_FILE` to a fixed list of panes, so
+they do not depend on the Ghostty windows that are open.
 
 ## Live on this Mac
 
@@ -52,13 +66,24 @@
 - Live `board jump` focused the Grok, Claude, and Codex panes, then focus returned to Board
 - Hex1b native library `libhex1binterop.dylib` sits beside the published
   executable
+- December 20: the 0.6.3 native build in a pseudo-terminal opened the
+  link picker with **L** and listed 5 live Ghostty panes; Down, Esc and
+  **Q** worked. The 0.6.2 build and older froze at this step.
+- December 20: live `board list` showed the renamed Codex session as
+  Mary Lamb
+- December 20, acceptance row 3, live: a second Ghostty pane got the
+  title "John Ram copy" (different process). Slot 9's own pane was
+  "◐ John Ram". With no saved link, `board jump 9` printed "several
+  Ghostty panes match" and exited 1, and focus did not move. In the
+  dashboard, **J** on slot 9 opened "Choose a Ghostty pane for slot 9"
+  with both panes listed. **Esc** returned to the board with focus, and
+  Board saved no link.
 
 ## Not verified here
 
 - Interactive dashboard keyboard and click-to-jump in a dedicated Board terminal
 - Linux and Windows publishes
-- cmux
-- Two live Ghostty panes whose titles both match one session
+- cmux: Board has no cmux adapter ([ADR-0028](../decisions/0028-cmux-deferred.md))
 
 Ghostty scripting needs macOS Automation permission the first time Board
 talks to Ghostty.
