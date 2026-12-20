@@ -20,6 +20,7 @@ internal static class BoardApp
                 "jump" => Jump(args.Skip(1).ToArray()),
                 "defrag" => Defrag(),
                 "setup" => Setup.Run(args.Skip(1).ToArray()),
+                "coach" => await Coach.RunAsync(args.Skip(1).ToArray()),
                 "ui-capture" => await CaptureUiAsync(),
                 _ => Unknown(args[0])
             };
@@ -67,10 +68,14 @@ internal static class BoardApp
               board defrag                  Pack live sessions into the first slots
               board setup <client> [--apply]
                                             Preview or apply hook and MCP setup
+              board coach [question] [--prompt|--offline]
+                                            Ask a local model how to use Board
 
             Environment:
               BOARD_HOME         Absolute path to an isolated store
               BOARD_SESSION_ID   Default session for emit and MCP
+              BOARD_COACH_URL    Local OpenAI-compatible API (default http://127.0.0.1:11434/v1)
+              BOARD_COACH_MODEL  Model for board coach (default gpt-oss:120b)
             """);
         return 0;
     }
