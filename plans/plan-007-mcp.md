@@ -1,6 +1,6 @@
 # Plan 007 — MCP reporting server
 
-**Status:** Draft  
+**Status:** Partial  
 **Date:** December 19, 2026  
 **Depends on:** plan-006
 

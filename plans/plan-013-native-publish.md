@@ -1,6 +1,6 @@
 # Plan 013 — Native publish
 
-**Status:** Draft  
+**Status:** Done  
 **Date:** December 19, 2026  
 **Depends on:** plan-002, plan-012
 

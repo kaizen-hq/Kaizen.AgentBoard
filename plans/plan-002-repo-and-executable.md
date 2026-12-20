@@ -1,6 +1,6 @@
 # Plan 002 — Repo and executable skeleton
 
-**Status:** Draft  
+**Status:** Done  
 **Date:** December 19, 2026  
 **Depends on:** none
 

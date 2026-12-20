@@ -1,6 +1,6 @@
 # Plan 010 — Ghostty navigation
 
-**Status:** Draft  
+**Status:** Partial  
 **Date:** December 19, 2026  
 **Depends on:** plan-009
 

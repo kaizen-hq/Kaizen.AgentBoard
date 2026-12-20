@@ -1,6 +1,6 @@
 # Plan 001 — Dashboard layout
 
-**Status:** Draft  
+**Status:** Partial  
 **Date:** December 19, 2026
 
 Agent Board opens as a live terminal dashboard. Two independent toggles

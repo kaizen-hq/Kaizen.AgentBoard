@@ -1,6 +1,6 @@
 # Plan 005 — Sessions and attention
 
-**Status:** Draft  
+**Status:** Done  
 **Date:** December 19, 2026  
 **Depends on:** plan-004
 

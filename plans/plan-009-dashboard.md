@@ -1,6 +1,6 @@
 # Plan 009 — Dashboard
 
-**Status:** Draft  
+**Status:** Partial  
 **Date:** December 19, 2026  
 **Depends on:** plan-001, plan-005, plan-006
 

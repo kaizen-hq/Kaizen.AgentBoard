@@ -1,6 +1,6 @@
 # Plan 012 — Acceptance tests
 
-**Status:** Draft  
+**Status:** Partial  
 **Date:** December 19, 2026  
 **Depends on:** plan-009, plan-010, plan-011
 

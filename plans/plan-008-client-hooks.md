@@ -1,6 +1,6 @@
 # Plan 008 — Client hooks
 
-**Status:** Draft  
+**Status:** Done  
 **Date:** December 19, 2026  
 **Depends on:** plan-006
 

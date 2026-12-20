@@ -1,6 +1,6 @@
 # Plan 003 — Reporting protocol v1
 
-**Status:** Draft  
+**Status:** Done  
 **Date:** December 19, 2026  
 **Depends on:** plan-002
 

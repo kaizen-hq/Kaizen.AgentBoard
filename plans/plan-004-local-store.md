@@ -1,6 +1,6 @@
 # Plan 004 — Local store
 
-**Status:** Draft  
+**Status:** Done  
 **Date:** December 19, 2026  
 **Depends on:** plan-003
 
