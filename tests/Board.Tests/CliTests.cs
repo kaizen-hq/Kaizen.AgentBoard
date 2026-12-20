@@ -60,6 +60,7 @@ public class CliTests
         Assert.Contains("John Ram", handoff.Stdout);
         Assert.Contains("· EMPTY", handoff.Stdout);
         Assert.DoesNotContain("SELF TEST", handoff.Stdout);
+        Assert.DoesNotContain("K·", handoff.Stdout);
 
         var narrow = Frame(4000, "40");
         Assert.Contains("AGENT BOARD", narrow.Stdout);

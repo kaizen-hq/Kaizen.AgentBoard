@@ -178,9 +178,7 @@ internal static partial class Dashboard
         [
             v.InfoBar(bar =>
             [
-                bar.Section(" K·", BrandOrange),
-                bar.Divider(" "),
-                bar.Section("AGENT BOARD", Hex1bColor.Black, Hex1bColor.Cyan),
+                bar.Section(" AGENT BOARD", Hex1bColor.Black, Hex1bColor.Cyan),
                 bar.Divider("  "),
                 bar.Section($"{need} need you", Hex1bColor.Black, need > 0 ? Hex1bColor.Yellow : Hex1bColor.Gray),
                 bar.Divider("  "),
