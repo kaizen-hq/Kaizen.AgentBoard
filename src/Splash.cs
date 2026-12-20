@@ -229,16 +229,17 @@ internal static partial class Dashboard
             children.Add(v.Text(""));
             // A plain grid, not a scroll panel: the board's own scroll panel must not inherit the
             // tiny height this one has while the splash still fills the screen.
-            children.Add(v.WrapPanel(w => Enumerable.Range(1, BoardStore.SlotCount).Select(slot =>
+            var grid = Grid(state);
+            children.Add(CardGrid(v, grid, BoardStore.SlotCount, (w, i, size) =>
             {
+                var slot = i + 1;
                 var rank = slotted.FindIndex(s => s.Slot == slot);
-                Hex1bWidget card = rank >= 0 && rank < shown
-                    ? Card(w, slotted[rank], slot == selected)
+                return rank >= 0 && rank < shown
+                    ? Card(w, slotted[rank], slot == selected, size)
                     : ms >= EmptyDelayMs && rank < 0
-                        ? EmptyCard(w, slot, slot == selected)
-                        : w.Text("").FixedWidth(34).FixedHeight(6);
-                return w.Padding(0, 1, 0, 1, card);
-            }).ToArray()).FillHeight());
+                        ? EmptyCard(w, slot, slot == selected, size)
+                        : w.Text("").FixedWidth(size.Width).FixedHeight(size.Height);
+            }, state.GridTop, state.GridLeft).FillHeight());
             children.Add(Colored(v, "  PRESS ANY KEY", Hex1bColor.Yellow));
             return children.ToArray();
         });

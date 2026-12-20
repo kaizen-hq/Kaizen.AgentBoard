@@ -308,6 +308,29 @@ internal static class Replay
         return session.Message ?? session.Task ?? DisplayName(session);
     }
 
+    // What the agent is working on; empty when the name already says it.
+    public static string TaskLine(SessionState session) =>
+        string.IsNullOrWhiteSpace(session.Task) || string.Equals(session.Task, DisplayName(session), StringComparison.Ordinal)
+            ? ""
+            : session.Task;
+
+    // What is happening now: the question, the approval, or the latest status or tool; never the task.
+    public static string NowLine(SessionState session)
+    {
+        var request = CurrentRequests(session).OrderByDescending(r => r.Blocking).ThenBy(r => r.At).FirstOrDefault();
+        if (request is not null)
+            return request.Question;
+        if (session.Permissions.Count > 0)
+            return session.Permissions[0].Message;
+        if (!session.Working && IsToolMessage(session.Message))
+            return "";
+        var message = session.Message ?? "";
+        return string.Equals(message, session.Task, StringComparison.Ordinal)
+            || string.Equals(message, DisplayName(session), StringComparison.Ordinal)
+            ? ""
+            : message;
+    }
+
     public static string DisplayName(SessionState session) =>
         session.ConversationName ?? session.Name ?? session.Task ?? session.Project ?? session.Client ?? session.SessionId;
 

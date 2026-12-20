@@ -24,6 +24,126 @@ public class CliTests
         Assert.Contains("unknown command", result.Stderr);
     }
 
+    static Dictionary<string, string> Ui(int columns, int width, int height, params (string Key, string Value)[] more)
+    {
+        var env = new Dictionary<string, string>
+        {
+            ["BOARD_UI_COLUMNS"] = columns.ToString(),
+            ["BOARD_UI_WIDTH"] = width.ToString(),
+            ["BOARD_UI_HEIGHT"] = height.ToString()
+        };
+        foreach (var (key, value) in more)
+            env[key] = value;
+        return env;
+    }
+
+    // Width and height of the first card whose top border holds the text.
+    static (int Width, int Height) CardBox(string screen, string title)
+    {
+        var lines = screen.Replace("\r", "").Split('\n');
+        var y = Array.FindIndex(lines, l => l.Contains(title, StringComparison.Ordinal));
+        Assert.True(y >= 0, $"no card {title}");
+        var at = lines[y].IndexOf(title, StringComparison.Ordinal);
+        var x = Math.Max(lines[y].LastIndexOf('┌', at), lines[y].LastIndexOf('╔', at));
+        var width = lines[y].IndexOfAny(['┐', '╗'], x) - x + 1;
+        var bottom = y + 1;
+        while (bottom < lines.Length && (x >= lines[bottom].Length || lines[bottom][x] is not ('└' or '╚')))
+            bottom++;
+        return (width, bottom - y + 1);
+    }
+
+    static void SeedGrid(TempHome home)
+    {
+        Emit(home, """{"sessionId":"g","eventId":"1","at":"2026-12-20T10:00:00Z","kind":"check_in","data":{"task":"Ship the card grid","name":"Grok Diesel","client":"grok","project":"agent-build"}}""");
+        Emit(home, """{"sessionId":"g","eventId":"2","at":"2026-12-20T10:00:01Z","kind":"update_status","data":{"message":"Measuring cards"}}""");
+        Emit(home, """{"sessionId":"c","eventId":"3","at":"2026-12-20T10:00:02Z","kind":"check_in","data":{"task":"Review","name":"Mary had a Lamb","client":"codex"}}""");
+        Emit(home, """{"sessionId":"c","eventId":"4","at":"2026-12-20T10:00:03Z","kind":"set_progress","data":{"current":2,"total":4,"units":"files"}}""");
+        Emit(home, """{"sessionId":"c","eventId":"5","at":"2026-12-20T10:00:04Z","kind":"request_attention","data":{"question":"Should the grid keep the column count when the window is too narrow for it, or scroll sideways?","blocking":true,"requestId":"r1"}}""");
+    }
+
+    [Fact]
+    public void Auto_grid_flows_seven_row_cards_that_show_the_task_and_the_status()
+    {
+        using var home = new TempHome();
+        SeedGrid(home);
+        var frame = Run("ui-capture", home.BoardHome, env: Ui(0, 110, 36));
+        Assert.Equal(0, frame.ExitCode);
+        Assert.Contains("cards · stable · auto", frame.Stdout);
+        Assert.Contains("Ship the card grid", frame.Stdout);
+        Assert.Contains("Measuring cards", frame.Stdout);
+        Assert.Equal((34, 7), CardBox(frame.Stdout, "▸ 1"));
+    }
+
+    [Fact]
+    public void Fixed_grid_grows_equal_cards_to_fill_the_screen()
+    {
+        using var home = new TempHome();
+        SeedGrid(home);
+        var frame = Run("ui-capture", home.BoardHome, env: Ui(4, 200, 50));
+        Assert.Equal(0, frame.ExitCode);
+        Assert.Contains("4×3", frame.Stdout);
+        var first = CardBox(frame.Stdout, "▸ 1");
+        Assert.True(first.Width > 34 && first.Height > 7, $"card {first}");
+        Assert.Equal(first, CardBox(frame.Stdout, "  12 [=]"));
+        var row = frame.Stdout.Replace("\r", "").Split('\n').First(l => l.Contains("▸ 1", StringComparison.Ordinal));
+        Assert.Equal(4, row.Count(c => c is '┌' or '╔'));
+        // A taller card shows the progress bar and the rest of a long question.
+        Assert.Contains("2/4 files", frame.Stdout);
+        Assert.Contains("[█", frame.Stdout);
+        Assert.Contains("sideways?", frame.Stdout);
+    }
+
+    [Fact]
+    public void One_column_grid_keeps_its_maximum_width_and_scrolls_to_the_selection()
+    {
+        using var home = new TempHome();
+        SeedGrid(home);
+        var frame = Run("ui-capture", home.BoardHome, env: Ui(1, 200, 50, ("BOARD_UI_DOWN", "8")));
+        Assert.Equal(0, frame.ExitCode);
+        Assert.Contains("1×12", frame.Stdout);
+        Assert.Equal(72, CardBox(frame.Stdout, "▸ 9").Width);
+        Assert.DoesNotContain("Grok Diesel", frame.Stdout);
+        Assert.Contains("▉", frame.Stdout);
+    }
+
+    [Fact]
+    public void Grid_wider_than_the_window_scrolls_sideways_and_does_not_shrink()
+    {
+        using var home = new TempHome();
+        SeedGrid(home);
+        var frame = Run("ui-capture", home.BoardHome, env: Ui(12, 110, 36, ("BOARD_UI_SELECT", "9")));
+        Assert.Equal(0, frame.ExitCode);
+        Assert.Contains("12×1", frame.Stdout);
+        Assert.Contains("▸ 9", frame.Stdout);
+        Assert.DoesNotContain("Grok Diesel", frame.Stdout);
+        Assert.Contains("■", frame.Stdout);
+    }
+
+    [Fact]
+    public void G_steps_through_the_balanced_grids()
+    {
+        using var home = new TempHome();
+        SeedGrid(home);
+        var frame = Run("ui-capture", home.BoardHome, env: Ui(0, 200, 50, ("BOARD_UI_GRID_KEYS", "3")));
+        Assert.Equal(0, frame.ExitCode);
+        Assert.Contains("cards · stable · 3×4", frame.Stdout);
+        Assert.Contains("[G] grid", frame.Stdout);
+    }
+
+    [Fact]
+    public void Columns_option_accepts_only_balanced_grids_and_saves_the_choice()
+    {
+        using var home = new TempHome();
+        var bad = Run("--columns 5", home.BoardHome);
+        Assert.Equal(2, bad.ExitCode);
+        Assert.Contains("0 1 2 3 4 6 12", bad.Stderr);
+
+        var good = Run("--columns 4", home.BoardHome);
+        Assert.Equal(0, good.ExitCode);
+        using var ui = JsonDocument.Parse(File.ReadAllText(Path.Combine(home.BoardHome, "ui.json")));
+        Assert.Equal(4, ui.RootElement.GetProperty("columns").GetInt32());
+    }
+
     [Fact]
     public void Events_are_one_ndjson_line_each_in_one_owner_only_file_per_session()
     {

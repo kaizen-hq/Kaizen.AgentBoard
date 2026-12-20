@@ -65,6 +65,7 @@ internal sealed class UiPrefs
 {
     public string View { get; set; } = "cards";
     public string Mode { get; set; } = "stable";
+    public int Columns { get; set; }
 }
 
 internal sealed class BoardSnapshot

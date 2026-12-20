@@ -12,6 +12,7 @@ internal static class BoardApp
             return args[0] switch
             {
                 "-h" or "--help" or "help" => Help(),
+                "--columns" => await ColumnsAsync(args.Skip(1).ToArray()),
                 "emit" => await EmitAsync(),
                 "list" => List(args.Skip(1).ToArray()),
                 "run" => RunChild(args.Skip(1).ToArray()),
@@ -42,6 +43,29 @@ internal static class BoardApp
         return await Dashboard.RunAsync();
     }
 
+    // board --columns <n>: start the dashboard with a card grid and keep it for next time.
+    static async Task<int> ColumnsAsync(string[] rest)
+    {
+        var allowed = Dashboard.GridValues();
+        if (rest.Length != 1 || !int.TryParse(rest[0], out var columns) || !allowed.Contains(columns))
+        {
+            Console.Error.WriteLine($"--columns takes one of: {string.Join(' ', allowed)} (0 is auto)");
+            return 2;
+        }
+
+        if (Console.IsInputRedirected || Console.IsOutputRedirected)
+        {
+            var store = new BoardStore();
+            var prefs = store.ReadUi();
+            prefs.Columns = columns;
+            store.WriteUi(prefs);
+            WriteSnapshot(json: false);
+            return 0;
+        }
+
+        return await Dashboard.RunAsync(columns);
+    }
+
     static async Task<int> CaptureUiAsync()
     {
         var width = int.TryParse(Environment.GetEnvironmentVariable("BOARD_UI_WIDTH"), out var parsedWidth) ? parsedWidth : 110;
@@ -57,6 +81,7 @@ internal static class BoardApp
 
             Usage:
               board                         Open the live dashboard
+              board --columns <n>           Open it with n card columns: 0 (auto), 1, 2, 3, 4, 6, 12
               board --help                  Show this help
               board emit                    Read one JSON event from stdin
               board list [--json] [--all]   Print live sessions, or every stored session

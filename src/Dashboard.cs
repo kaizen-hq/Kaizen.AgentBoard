@@ -6,7 +6,7 @@ using Hex1b.Widgets;
 
 internal static partial class Dashboard
 {
-    public static async Task<int> RunAsync()
+    public static async Task<int> RunAsync(int? columns = null)
     {
         var store = new BoardStore();
         var prefs = store.ReadUi();
@@ -14,6 +14,7 @@ internal static partial class Dashboard
         {
             Cards = prefs.View != "list",
             Stable = prefs.Mode != "missions",
+            Columns = GridChoices().Contains(columns ?? prefs.Columns) ? columns ?? prefs.Columns : 0,
             SplashDone = Environment.GetEnvironmentVariable("BOARD_SPLASH") == "0"
         };
 
@@ -51,7 +52,8 @@ internal static partial class Dashboard
         store.WriteUi(new UiPrefs
         {
             View = state.Cards ? "cards" : "list",
-            Mode = state.Stable ? "stable" : "missions"
+            Mode = state.Stable ? "stable" : "missions",
+            Columns = state.Columns
         });
         return 0;
     }
@@ -62,7 +64,8 @@ internal static partial class Dashboard
         var state = new DashState
         {
             SplashDone = Environment.GetEnvironmentVariable("BOARD_UI_SPLASH") != "1",
-            SplashAtMs = int.TryParse(Environment.GetEnvironmentVariable("BOARD_UI_SPLASH_AT"), out var splashAt) ? splashAt : -1
+            SplashAtMs = int.TryParse(Environment.GetEnvironmentVariable("BOARD_UI_SPLASH_AT"), out var splashAt) ? splashAt : -1,
+            Columns = int.TryParse(Environment.GetEnvironmentVariable("BOARD_UI_COLUMNS"), out var uiColumns) && GridChoices().Contains(uiColumns) ? uiColumns : 0
         };
         await using var terminal = Hex1bTerminal.CreateBuilder()
             .WithHeadless()
@@ -120,11 +123,32 @@ internal static partial class Dashboard
             await auto.WaitUntilTextAsync("[J] jump", TimeSpan.FromSeconds(2));
         }
 
-        if (Environment.GetEnvironmentVariable("BOARD_UI_DOWN") == "1")
+        if (int.TryParse(Environment.GetEnvironmentVariable("BOARD_UI_GRID_KEYS"), out var gridKeys))
         {
-            await auto.KeyAsync(Hex1bKey.DownArrow);
-            var columns = CardColumns(state);
-            await auto.WaitUntilTextAsync($"▸ {SlotTitle(1 + columns)}", TimeSpan.FromSeconds(2));
+            var expected = state.Columns;
+            for (var i = 0; i < gridKeys; i++)
+                expected = NextGrid(expected, 1);
+            for (var i = 0; i < gridKeys; i++)
+                await auto.KeyAsync(Hex1bKey.G);
+            await auto.WaitUntilTextAsync(GridLabel(new DashState { Columns = expected }), TimeSpan.FromSeconds(2));
+        }
+
+        if (int.TryParse(Environment.GetEnvironmentVariable("BOARD_UI_SELECT"), out var pick) && pick is >= 1 and <= 9)
+        {
+            await auto.KeyAsync(DigitKey(pick));
+            await auto.WaitUntilTextAsync($"▸ {SlotTitle(pick)}", TimeSpan.FromSeconds(2));
+            await Task.Delay(200);
+        }
+
+        if (int.TryParse(Environment.GetEnvironmentVariable("BOARD_UI_DOWN"), out var downs))
+        {
+            for (var i = 0; i < downs; i++)
+            {
+                var target = state.SelectedSlot + CardColumns(state);
+                await auto.KeyAsync(Hex1bKey.DownArrow);
+                await auto.WaitUntilTextAsync($"▸ {SlotTitle(target)}", TimeSpan.FromSeconds(2));
+            }
+            await Task.Delay(200);
         }
 
         if (Environment.GetEnvironmentVariable("BOARD_UI_HELP") == "1")
@@ -297,21 +321,24 @@ internal static partial class Dashboard
         if (state.Stable)
         {
             var overflow = Overflow(sessions);
+            var grid = Grid(state);
+            FollowSelection(state, grid);
             return ctx.VStack(v =>
             {
                 var children = new List<Hex1bWidget>
                 {
-                    v.WrapPanel(w => Enumerable.Range(1, BoardStore.SlotCount).Select(slot =>
+                    CardGrid(v, grid, BoardStore.SlotCount, (w, i, size) =>
                     {
+                        var slot = i + 1;
                         var session = sessions.Find(s => s.Slot == slot);
                         var marked = state.SelectedOverflow < 0 && slot == state.SelectedSlot;
                         var card = session is null
-                            ? EmptyCard(w, slot, marked)
-                            : Card(w, session, marked);
+                            ? EmptyCard(w, slot, marked, size)
+                            : Card(w, session, marked, size);
                         var clickedSlot = slot;
                         var clicked = session;
-                        return w.Padding(0, 1, 0, 1, Clickable(w, card, () => ClickSlot(sessions, state, clickedSlot, clicked)));
-                    }).ToArray())
+                        return Clickable(w, card, () => ClickSlot(sessions, state, clickedSlot, clicked));
+                    }, state.GridTop, state.GridLeft)
                 };
                 if (overflow.Count > 0)
                 {
@@ -345,11 +372,7 @@ internal static partial class Dashboard
                 {
                     children.Add(v.Text(section.ToUpperInvariant()));
                     var cards = group.ToList();
-                    children.Add(v.WrapPanel(w => cards.Select(s =>
-                    {
-                        var clicked = s;
-                        return w.Padding(0, 1, 0, 1, Clickable(w, Card(w, s, s.SessionId == selected?.SessionId), () => ClickSession(sessions, state, clicked)));
-                    }).ToArray()));
+                    children.Add(SectionGrid(v, cards, sessions, selected, state));
                     group.Clear();
                 }
 
@@ -361,18 +384,167 @@ internal static partial class Dashboard
             {
                 children.Add(v.Text(section.ToUpperInvariant()));
                 var cards = group.ToList();
-                children.Add(v.WrapPanel(w => cards.Select(s =>
-                {
-                    var clicked = s;
-                    return w.Padding(0, 1, 0, 1, Clickable(w, Card(w, s, s.SessionId == selected?.SessionId), () => ClickSession(sessions, state, clicked)));
-                }).ToArray()));
+                children.Add(SectionGrid(v, cards, sessions, selected, state));
             }
 
             return children.ToArray();
         });
     }
 
-    static Hex1bWidget Card(WidgetContext<WrapPanelWidget> ctx, SessionState session, bool selected)
+    readonly record struct CardSize(int Width, int Height);
+
+    // VisibleRows and VisibleColumns: how much of a fixed grid fits; the rest scrolls with a scroll bar.
+    readonly record struct GridLayout(int Columns, int Rows, CardSize Card, int Margin, int VisibleRows, int VisibleColumns)
+    {
+        public bool Tall => Rows > VisibleRows;
+        public bool Wide => Columns > VisibleColumns;
+    }
+
+    // The auto grid flows these cards; a fixed grid grows its cards between the minimum and maximum.
+    const int MinCardWidth = 34;
+    const int MinCardHeight = 7;
+    const int MaxCardWidth = 72;
+    const int MaxCardHeight = 14;
+    // A terminal cell is about twice as tall as it is wide; height ≥ width ÷ 4.5 keeps a card about 2 : 1.
+    const double ShapeDivisor = 4.5;
+
+    // 0 is auto; otherwise a divisor of the slot count, so every row of the grid is full.
+    static int[] GridChoices() =>
+        [0, .. Enumerable.Range(1, BoardStore.SlotCount).Where(n => BoardStore.SlotCount % n == 0)];
+
+    public static int[] GridValues() => GridChoices();
+
+    static int NextGrid(int current, int step)
+    {
+        var choices = GridChoices();
+        var index = Math.Max(0, Array.IndexOf(choices, current));
+        return choices[((index + step) % choices.Length + choices.Length) % choices.Length];
+    }
+
+    static string GridLabel(DashState state) =>
+        state.Columns <= 0 ? "auto" : $"{state.Columns}×{BoardStore.SlotCount / state.Columns}";
+
+    static GridLayout Grid(DashState state)
+    {
+        var width = state.LayoutWidth > 0 ? state.LayoutWidth : 110;
+        var height = state.LayoutHeight > 0 ? state.LayoutHeight : 36;
+        var avail = Math.Max(1, height - 2 - HintLines(state).Length);
+        var min = new CardSize(MinCardWidth, MinCardHeight);
+        if (state.Columns <= 0)
+        {
+            // Each card takes one more cell to its right and below it.
+            var auto = ColumnsForWidth(width);
+            if ((BoardStore.SlotCount + auto - 1) / auto * (MinCardHeight + 1) > avail)
+                auto = ColumnsForWidth(width - 1);
+            var autoRows = (BoardStore.SlotCount + auto - 1) / auto;
+            return new GridLayout(auto, autoRows, min, 0, autoRows, auto);
+        }
+
+        var columns = state.Columns;
+        var rows = BoardStore.SlotCount / columns;
+        CardSize Fit(int usable)
+        {
+            var w = Math.Clamp(usable / columns - 1, MinCardWidth, MaxCardWidth);
+            var h = Math.Max(avail / rows - 1, (int)Math.Round(w / ShapeDivisor));
+            return new CardSize(w, Math.Clamp(h, MinCardHeight, MaxCardHeight));
+        }
+
+        var usable = width;
+        var card = Fit(usable);
+        var visibleRows = Math.Max(1, avail / (card.Height + 1));
+        if (rows > visibleRows)
+        {
+            // The vertical scroll bar takes the last column.
+            usable = width - 1;
+            card = Fit(usable);
+            visibleRows = Math.Max(1, avail / (card.Height + 1));
+        }
+
+        var visibleColumns = Math.Clamp(usable / (card.Width + 1), 1, columns);
+        if (columns > visibleColumns)
+            // The horizontal scroll bar takes a row.
+            visibleRows = Math.Max(1, (avail - 1) / (card.Height + 1));
+        var used = visibleColumns * (card.Width + 1);
+        return new GridLayout(columns, rows, card, Math.Max(0, (usable - used) / 2),
+            Math.Min(visibleRows, rows), visibleColumns);
+    }
+
+    // Rows of exactly `columns` cells. A fixed grid larger than the screen does not shrink: it shows
+    // the part around the selection, with a scroll bar for each direction that does not fit.
+    static Hex1bWidget CardGrid<TParent>(WidgetContext<TParent> ctx, GridLayout grid, int count,
+        Func<WidgetContext<HStackWidget>, int, CardSize, Hex1bWidget> cell, int top = 0, int left = 0)
+        where TParent : Hex1bWidget
+    {
+        var rows = (count + grid.Columns - 1) / grid.Columns;
+        var showRows = grid.Tall ? grid.VisibleRows : rows;
+        var showColumns = grid.Wide ? grid.VisibleColumns : grid.Columns;
+        top = Math.Clamp(top, 0, Math.Max(0, rows - showRows));
+        left = Math.Clamp(left, 0, Math.Max(0, grid.Columns - showColumns));
+        var cellHeight = grid.Card.Height + 1;
+        var cellWidth = grid.Card.Width + 1;
+
+        Hex1bWidget body = ctx.VStack(v => Enumerable.Range(top, Math.Min(showRows, rows - top)).Select(row =>
+            (Hex1bWidget)v.HStack(h =>
+            {
+                var cells = new List<Hex1bWidget>();
+                if (grid.Margin > 0)
+                    cells.Add(h.Text("").FixedWidth(grid.Margin));
+                for (var column = left; column < left + showColumns; column++)
+                {
+                    var i = row * grid.Columns + column;
+                    if (i < count)
+                        cells.Add(h.Padding(0, 1, 0, 1, cell(h, i, grid.Card)));
+                }
+                return cells.ToArray();
+            })).ToArray());
+
+        if (grid.Tall)
+        {
+            var grown = body.FixedWidth(grid.Margin + showColumns * cellWidth);
+            body = ctx.HStack(h =>
+            [
+                grown,
+                h.VScrollbar(rows * cellHeight, showRows * cellHeight, top * cellHeight)
+                    .FixedWidth(1).FixedHeight(showRows * cellHeight)
+            ]);
+        }
+        if (grid.Wide)
+            body = ctx.VStack(v =>
+            [
+                body,
+                v.HScrollbar(grid.Columns * cellWidth, showColumns * cellWidth, left * cellWidth).FixedWidth(showColumns * cellWidth)
+            ]);
+        return body;
+    }
+
+    // Move the visible part of a fixed grid only as far as needed to show the selected slot.
+    static void FollowSelection(DashState state, GridLayout grid)
+    {
+        var index = Math.Clamp(state.SelectedSlot, 1, BoardStore.SlotCount) - 1;
+        var row = index / grid.Columns;
+        var column = index % grid.Columns;
+        if (row < state.GridTop)
+            state.GridTop = row;
+        else if (row >= state.GridTop + grid.VisibleRows)
+            state.GridTop = row - grid.VisibleRows + 1;
+        if (column < state.GridLeft)
+            state.GridLeft = column;
+        else if (column >= state.GridLeft + grid.VisibleColumns)
+            state.GridLeft = column - grid.VisibleColumns + 1;
+        state.GridTop = Math.Clamp(state.GridTop, 0, Math.Max(0, grid.Rows - grid.VisibleRows));
+        state.GridLeft = Math.Clamp(state.GridLeft, 0, Math.Max(0, grid.Columns - grid.VisibleColumns));
+    }
+
+    static Hex1bWidget SectionGrid(WidgetContext<VStackWidget> ctx, List<SessionState> cards, List<SessionState> sessions, SessionState? selected, DashState state) =>
+        CardGrid(ctx, Grid(state) with { VisibleRows = int.MaxValue, VisibleColumns = int.MaxValue }, cards.Count, (w, i, size) =>
+        {
+            var session = cards[i];
+            var marked = session.SessionId == selected?.SessionId;
+            return Clickable(w, Card(w, session, marked, size), () => ClickSession(sessions, state, session));
+        });
+
+    static Hex1bWidget Card<TParent>(WidgetContext<TParent> ctx, SessionState session, bool selected, CardSize size)
+        where TParent : Hex1bWidget
     {
         var label = Replay.PrimaryLabel(session);
         var color = StateColor(label);
@@ -390,26 +562,90 @@ internal static partial class Dashboard
             },
             ctx.Border(card =>
             {
-                var summary = Replay.SummaryLine(session);
-                var summaryLine = string.Equals(summary, Replay.DisplayName(session), StringComparison.Ordinal)
-                    ? ""
-                    : summary;
+                var inner = size.Width - 2;
+                var lines = size.Height - 2;
+                var now = Wrap(Replay.NowLine(session), inner);
                 Hex1bWidget meter = label == "WORKING"
                     ? card.HStack(h => [h.Spinner(), h.Text(" working")])
                     : card.Text($"{StateMark(label)} {label.ToLowerInvariant()}");
 
-                return
-                [
-                    card.Text(ClientAge(session)).Ellipsis(),
+                var rows = new List<Hex1bWidget>
+                {
+                    card.Text(ClientAge(session, inner - 2)).Ellipsis(),
                     card.Text(Replay.DisplayName(session)).Ellipsis(),
-                    card.Text(summaryLine).Ellipsis(),
-                    meter
-                ];
-            }).Title(title).FixedWidth(34).FixedHeight(6)
-        ).FixedWidth(34).FixedHeight(6);
+                    card.Text(Replay.TaskLine(session)).Ellipsis(),
+                    card.Text(now.Count > 0 ? now[0] : "").Ellipsis()
+                };
+                foreach (var extra in ExtraLines(session, now, inner).Take(Math.Max(0, lines - 5)))
+                    rows.Add(card.Text(extra).Ellipsis());
+                while (rows.Count < lines - 1)
+                    rows.Add(card.Text(""));
+                rows.Add(meter);
+                return rows.ToArray();
+            }).Title(title).FixedWidth(size.Width).FixedHeight(size.Height)
+        ).FixedWidth(size.Width).FixedHeight(size.Height);
     }
 
-    static Hex1bWidget EmptyCard(WidgetContext<WrapPanelWidget> ctx, int slot, bool selected)
+    // Lines a taller card can add: progress, the rest of a long question or status, then the project.
+    static IEnumerable<string> ExtraLines(SessionState session, List<string> now, int inner)
+    {
+        if (session.ProgressCurrent is not null)
+            yield return ProgressBar(session, inner);
+        foreach (var line in now.Skip(1))
+            yield return line;
+        if (!string.IsNullOrWhiteSpace(session.Project))
+            yield return $"▸ {session.Project}";
+    }
+
+    static string ProgressBar(SessionState session, int inner)
+    {
+        var text = Progress(session);
+        if (session.ProgressTotal is not { } total || total <= 0)
+            return text;
+        var barWidth = Math.Max(4, inner - text.Length - 3);
+        var filled = (int)Math.Round(barWidth * Math.Clamp(session.ProgressCurrent!.Value / total, 0, 1));
+        return $"[{new string('█', filled)}{new string('·', barWidth - filled)}] {text}";
+    }
+
+    // Word wrap at the card width; a word longer than the line is cut.
+    static List<string> Wrap(string text, int width)
+    {
+        var lines = new List<string>();
+        if (string.IsNullOrWhiteSpace(text) || width <= 0)
+            return lines;
+        var line = "";
+        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var rest = word;
+            while (rest.Length > width)
+            {
+                if (line.Length > 0)
+                {
+                    lines.Add(line);
+                    line = "";
+                }
+                lines.Add(rest[..width]);
+                rest = rest[width..];
+            }
+
+            if (line.Length == 0)
+                line = rest;
+            else if (line.Length + 1 + rest.Length <= width)
+                line += " " + rest;
+            else
+            {
+                lines.Add(line);
+                line = rest;
+            }
+        }
+
+        if (line.Length > 0)
+            lines.Add(line);
+        return lines;
+    }
+
+    static Hex1bWidget EmptyCard<TParent>(WidgetContext<TParent> ctx, int slot, bool selected, CardSize size)
+        where TParent : Hex1bWidget
     {
         var color = selected ? Hex1bColor.White : Hex1bColor.DarkGray;
         var title = CardTitle(slot, "EMPTY", selected);
@@ -418,14 +654,10 @@ internal static partial class Dashboard
                 .Set(GlobalTheme.ForegroundColor, color)
                 .Set(BorderTheme.BorderColor, color)
                 .Set(BorderTheme.TitleColor, color),
-            ctx.Border(card =>
-            [
-                card.Text(""),
-                card.Center(card.Text("·")),
-                card.Text(""),
-                card.Text("")
-            ]).Title(title).FixedWidth(34).FixedHeight(6)
-        ).FixedWidth(34).FixedHeight(6);
+            ctx.Border(card => Enumerable.Range(0, size.Height - 2)
+                .Select(row => row == 1 ? card.Center(card.Text("·")) : (Hex1bWidget)card.Text(""))
+                .ToArray()).Title(title).FixedWidth(size.Width).FixedHeight(size.Height)
+        ).FixedWidth(size.Width).FixedHeight(size.Height);
     }
 
     static Hex1bWidget BuildList(WidgetContext<VStackWidget> ctx, List<SessionState> sessions, SessionState? selected, DashState state)
@@ -615,6 +847,8 @@ internal static partial class Dashboard
         }, "Back");
         BindLetter(b, Hex1bKey.V, () => state.Cards = !state.Cards, "View");
         BindLetter(b, Hex1bKey.M, () => state.Stable = !state.Stable, "Mode");
+        b.Key(Hex1bKey.G).Global().Action(() => state.Columns = NextGrid(state.Columns, 1), "Grid");
+        b.Shift().Key(Hex1bKey.G).Global().Action(() => state.Columns = NextGrid(state.Columns, -1), "Grid");
         BindLetter(b, Hex1bKey.J, () => JumpSelected(state, selected), "Jump");
         b.Key(Hex1bKey.Spacebar).Global().Action(() => JumpSelected(state, selected), "Jump");
         BindLetter(b, Hex1bKey.D, () => new BoardStore().Defrag(), "Defrag");
@@ -642,7 +876,7 @@ internal static partial class Dashboard
             bar.Divider("  "),
             bar.Section($"{ready} ready", Hex1bColor.Black, Hex1bColor.Green),
             bar.Divider("  "),
-            bar.Section($"{(state.Cards ? "cards" : "list")} · {(state.Stable ? "stable" : "missions")}")
+            bar.Section($"{(state.Cards ? "cards" : "list")} · {(state.Stable ? "stable" : "missions")}{(state.Cards ? " · " + GridLabel(state) : "")}")
         ]);
 
     static Hex1bWidget HelpHeader(WidgetContext<VStackWidget> ctx) =>
@@ -684,6 +918,7 @@ internal static partial class Dashboard
             v.Text("  Arrows and slot keys select. Enter opens Details."),
             v.Text("  Click, J, or Space jumps. L links a Ghostty pane and leaves focus here."),
             v.Text("  P places or swaps. D defrags. V cards/list. M stable/missions."),
+            v.Text("  G changes the card grid: auto, or 1, 2, 3, 4, 6, 12 columns. Shift+G goes back."),
             v.Text("  ? help. Esc closes help or Details. Q quit."),
             v.Text(""),
             v.Text("© 2026 Kaizenio, Inc."),
@@ -857,7 +1092,7 @@ internal static partial class Dashboard
     static string[] HintItems(DashState state) =>
         state.Moving
             ? ["place in slot", "[1-9]", "[0]", "[-]", "[=]", "[Esc] cancel"]
-            : ["[↑↓←→][1-9 0-=] select", "[J] jump", "[↵] open", "[V] view", "[M] mode", "[P] place", "[D] defrag", "[L] link", "[?] help", "[Q] quit"];
+            : ["[↑↓←→][1-9 0-=] select", "[J] jump", "[↵] open", "[V] view", "[M] mode", "[G] grid", "[P] place", "[D] defrag", "[L] link", "[?] help", "[Q] quit"];
 
     static string[] StretchHint(string[] items, int width)
     {
@@ -942,11 +1177,10 @@ internal static partial class Dashboard
             .Set(BorderTheme.LeftLine, "║")
             .Set(BorderTheme.RightLine, "║");
 
-    static string ClientAge(SessionState session)
+    static string ClientAge(SessionState session, int width = 30)
     {
         var client = session.Client ?? "agent";
         var age = Age(session);
-        var width = 30;
         var gap = Math.Max(1, width - client.Length - age.Length);
         return client + new string(' ', gap) + age;
     }
@@ -1016,16 +1250,7 @@ internal static partial class Dashboard
         }
     }
 
-    static int CardColumns(DashState state)
-    {
-        var width = state.LayoutWidth > 0 ? state.LayoutWidth : 110;
-        var height = state.LayoutHeight > 0 ? state.LayoutHeight : 36;
-        var columns = ColumnsForWidth(width);
-        var rows = (BoardStore.SlotCount + columns - 1) / columns;
-        if (2 + HintLines(state).Length + rows * 7 > height)
-            columns = ColumnsForWidth(width - 1);
-        return columns;
-    }
+    static int CardColumns(DashState state) => Grid(state).Columns;
 
     static int ColumnsForWidth(int width)
     {
@@ -1164,6 +1389,9 @@ internal static partial class Dashboard
     {
         public bool Cards = true;
         public bool Stable = true;
+        public int Columns;
+        public int GridTop;
+        public int GridLeft;
         public bool Details;
         public bool Help;
         public bool Picker;

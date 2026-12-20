@@ -177,6 +177,7 @@ success nor failure.
 | Show live sessions that have no slot | List under the twelve cards |
 | Place or swap the selected agent into a slot | **P**, then the destination slot key |
 | Defrag live sessions into the first slots | **D** |
+| Choose the card columns: auto, or a divisor of the slot count (1, 2, 3, 4, 6, 12) | **G** and Shift+G, or `board --columns <n>` |
 | Link the selected slot to a Ghostty pane on macOS | **L** |
 | Exit the dashboard | **Q** or Ctrl+C |
 
