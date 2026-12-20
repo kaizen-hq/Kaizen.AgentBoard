@@ -54,6 +54,10 @@ public class CliTests
         Assert.Equal(0, place.ExitCode);
         Assert.Contains("arrows/1-9 0-= select", place.Stdout);
         Assert.DoesNotContain("place in slot 1-9 0-=", place.Stdout);
+
+        var down = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_DOWN"] = "1" });
+        Assert.Equal(0, down.ExitCode);
+        Assert.Contains("> 4  EMPTY", down.Stdout);
     }
 
     [Fact]

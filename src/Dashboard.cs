@@ -62,6 +62,9 @@ internal static class Dashboard
                 options => options.EnableMouse = true,
                 ctx => BuildInteractive(ctx, store, state))
             .Build();
+        state.LayoutWidth = width;
+        state.LayoutHeight = height;
+        state.FixedLayoutSize = true;
 
         var run = terminal.RunAsync();
         var auto = new Hex1bTerminalAutomator(terminal, TimeSpan.FromSeconds(5));
@@ -87,6 +90,13 @@ internal static class Dashboard
             await auto.WaitUntilTextAsync("place in slot 1-9 0-=", TimeSpan.FromSeconds(2));
             await auto.EscapeAsync();
             await auto.WaitUntilTextAsync("arrows/1-9 0-= select", TimeSpan.FromSeconds(2));
+        }
+
+        if (Environment.GetEnvironmentVariable("BOARD_UI_DOWN") == "1")
+        {
+            await auto.KeyAsync(Hex1bKey.DownArrow);
+            var columns = CardColumns(state);
+            await auto.WaitUntilTextAsync($"> {1 + columns}  EMPTY", TimeSpan.FromSeconds(2));
         }
 
         using var snapshot = auto.CreateSnapshot();
@@ -122,6 +132,7 @@ internal static class Dashboard
 
     static Hex1bWidget Build(RootContext ctx, BoardStore store, DashState state)
     {
+        RefreshLayoutSize(state);
         var view = Replay.Build(store);
         var live = Replay.Live(view.Sessions);
         var sessions = Order(live, state.Stable);
@@ -517,9 +528,9 @@ internal static class Dashboard
     {
         BindLetter(b, Hex1bKey.Q, c => c.RequestStop(), "Quit");
         b.Key(Hex1bKey.RightArrow).Global().Action(() => MoveSelection(sessions, state, 1), "Next");
-        b.Key(Hex1bKey.DownArrow).Global().Action(() => MoveSelection(sessions, state, 1), "Next");
+        b.Key(Hex1bKey.DownArrow).Global().Action(() => MoveSelection(sessions, state, 1, vertical: true), "Next");
         b.Key(Hex1bKey.LeftArrow).Global().Action(() => MoveSelection(sessions, state, -1), "Prev");
-        b.Key(Hex1bKey.UpArrow).Global().Action(() => MoveSelection(sessions, state, -1), "Prev");
+        b.Key(Hex1bKey.UpArrow).Global().Action(() => MoveSelection(sessions, state, -1, vertical: true), "Prev");
         for (var digit = 1; digit <= 9; digit++)
         {
             var chosen = digit;
@@ -669,19 +680,19 @@ internal static class Dashboard
     static List<SessionState> Overflow(List<SessionState> sessions) =>
         sessions.Where(s => s.Slot is < 1 or > BoardStore.SlotCount).OrderBy(Replay.DisplayName).ThenBy(s => s.SessionId).ToList();
 
-    static void MoveSelection(List<SessionState> sessions, DashState state, int delta)
+    static void MoveSelection(List<SessionState> sessions, DashState state, int delta, bool vertical = false)
     {
         state.SlotDigits = "";
         if (state.Stable)
         {
-            MoveStableSelection(sessions, state, delta);
+            MoveStableSelection(sessions, state, delta, vertical);
             return;
         }
 
         SelectIndex(sessions, state, state.Selected + delta);
     }
 
-    static void MoveStableSelection(List<SessionState> sessions, DashState state, int delta)
+    static void MoveStableSelection(List<SessionState> sessions, DashState state, int delta, bool vertical)
     {
         var overflow = Overflow(sessions);
         if (state.SelectedOverflow >= 0)
@@ -700,15 +711,46 @@ internal static class Dashboard
             return;
         }
 
-        var slot = state.SelectedSlot + delta;
-        if (slot > BoardStore.SlotCount && overflow.Count > 0)
+        var step = vertical && state.Cards ? CardColumns(state) * delta : delta;
+        var slot = state.SelectedSlot + step;
+        if (vertical && state.Cards && delta < 0 && slot < 1)
+            return;
+        if (slot > BoardStore.SlotCount)
         {
-            state.SelectedOverflow = 0;
-            state.SelectedSessionId = overflow[0].SessionId;
+            if (overflow.Count > 0)
+            {
+                state.SelectedOverflow = 0;
+                state.SelectedSessionId = overflow[0].SessionId;
+            }
             return;
         }
 
         SelectSlot(sessions, state, slot);
+    }
+
+    static void RefreshLayoutSize(DashState state)
+    {
+        if (state.FixedLayoutSize)
+            return;
+        try
+        {
+            state.LayoutWidth = Console.WindowWidth;
+            state.LayoutHeight = Console.WindowHeight;
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    static int CardColumns(DashState state)
+    {
+        var width = state.LayoutWidth > 0 ? state.LayoutWidth : 110;
+        var height = state.LayoutHeight > 0 ? state.LayoutHeight : 36;
+        var columns = Math.Max(1, width / 34);
+        var rows = (BoardStore.SlotCount + columns - 1) / columns;
+        if (2 + rows * 6 > height)
+            columns = Math.Max(1, (width - 1) / 34);
+        return columns;
     }
 
     static void OnDigit(List<SessionState> sessions, DashState state, int slot)
@@ -851,6 +893,9 @@ internal static class Dashboard
         public string SlotDigits = "";
         public DateTimeOffset SlotDigitsAt;
         public Action? Invalidate;
+        public int LayoutWidth = 110;
+        public int LayoutHeight = 36;
+        public bool FixedLayoutSize;
         public List<DetectedPane> Panes = [];
     }
 }
