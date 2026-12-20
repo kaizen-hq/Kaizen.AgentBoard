@@ -406,7 +406,9 @@ internal static class Dashboard
         {
             var lines = new List<Hex1bWidget>
             {
-                v.Text(state.LinkOnConfirm ? $"Link slot {selected.Slot} to a Ghostty pane" : "Ghostty panes"),
+                v.Text(state.FocusOnConfirm
+                    ? $"Choose a Ghostty pane for slot {selected.Slot}"
+                    : $"Link slot {selected.Slot} to a Ghostty pane"),
                 v.Text("Enter confirm   Esc cancel   U unlink   R refresh")
             };
             if (state.Panes.Count == 0)
@@ -431,9 +433,9 @@ internal static class Dashboard
                 if (state.PaneIndex < 0 || state.PaneIndex >= state.Panes.Count)
                     return;
                 var pane = state.Panes[state.PaneIndex];
-                if (state.LinkOnConfirm && !Navigation.Link(selected.SessionId, pane))
+                if (!Navigation.Link(selected.SessionId, pane))
                     return;
-                if (pane.TerminalId is { } id)
+                if (state.FocusOnConfirm && pane.TerminalId is { } id)
                     Navigation.FocusGhostty(id);
                 state.Picker = false;
             }, "Confirm");
@@ -462,8 +464,8 @@ internal static class Dashboard
         }, "Back");
         BindLetter(b, Hex1bKey.V, () => state.Cards = !state.Cards, "View");
         BindLetter(b, Hex1bKey.M, () => state.Stable = !state.Stable, "Mode");
-        BindLetter(b, Hex1bKey.J, () => JumpSelected(selected), "Jump");
-        b.Key(Hex1bKey.Spacebar).Action(() => JumpSelected(selected), "Jump");
+        BindLetter(b, Hex1bKey.J, () => JumpSelected(state, selected), "Jump");
+        b.Key(Hex1bKey.Spacebar).Action(() => JumpSelected(state, selected), "Jump");
         BindLetter(b, Hex1bKey.D, () => new BoardStore().Defrag(), "Defrag");
         BindLetter(b, Hex1bKey.P, () =>
         {
@@ -473,21 +475,23 @@ internal static class Dashboard
         BindLetter(b, Hex1bKey.L, () =>
         {
             if (selected is not null)
-                OpenPicker(state, link: true);
+                OpenPicker(state, focus: false);
         }, "Link");
     }
 
-    static void JumpSelected(SessionState? selected)
+    static void JumpSelected(DashState state, SessionState? selected)
     {
-        if (selected is not null)
-            Navigation.JumpSession(selected);
+        if (selected is null)
+            return;
+        if (Navigation.TryJump(selected) != JumpOutcome.Focused)
+            OpenPicker(state, focus: true);
     }
 
-    static void OpenPicker(DashState state, bool link)
+    static void OpenPicker(DashState state, bool focus)
     {
         state.Panes = Navigation.Discover();
         state.Picker = true;
-        state.LinkOnConfirm = link;
+        state.FocusOnConfirm = focus;
         state.PaneIndex = 0;
     }
 
@@ -726,7 +730,7 @@ internal static class Dashboard
         public bool Stable = true;
         public bool Details;
         public bool Picker;
-        public bool LinkOnConfirm;
+        public bool FocusOnConfirm;
         public int Selected;
         public int SelectedSlot = 1;
         public int SelectedOverflow = -1;

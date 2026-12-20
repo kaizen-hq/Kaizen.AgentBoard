@@ -36,7 +36,7 @@
 
 - `board --help` on the Native AOT `osx-arm64` publish
 - MCP `initialize`, `tools/list`, `check_in`, and `request_attention`
-- `board discover` found four Ghostty splits, including Claude Code and Grok
+- Ghostty discovery found four splits, including Claude Code and Grok, through the pane picker path
 - After the dead-card fix, `board list` showed orphan Claude slot 5 as ended, and idle Claude/Codex sessions as idle
 - After hiding ended cards, live `board list` omitted slots 4, 5, and 8
 - After the MCP identity fix, live `board list` showed Grok Diesel in slot 1 and no separate MCP card

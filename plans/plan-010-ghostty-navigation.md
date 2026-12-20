@@ -1,6 +1,6 @@
 # Plan 010 — Ghostty navigation
 
-**Status:** Partial  
+**Status:** Done  
 **Date:** December 19, 2026  
 **Depends on:** plan-009
 
@@ -14,11 +14,10 @@ cmux is plan-014. Other hosts keep manual navigation hints.
 
 ## Discovery
 
-- **D** or `board discover` finds supported foreground jobs across windows,
-  tabs, and splits
+- **L** and **J** rescan Ghostty panes when they need a destination
 - Use process and terminal metadata
-- Rescan after starting new agents
-- A verified registration for the same job can take over a detected slot
+- Choosing a pane in the picker is enough; there is no `board discover`
+  command
 
 ## Jump
 
@@ -27,10 +26,10 @@ cmux is plan-014. Other hosts keep manual navigation hints.
 - For a Codex thread without a usable Ghostty destination, try a unique live
   thread ID, then an exact unique leading conversation name
 - Reject conflicting IDs and ambiguous matches
-- If Board cannot verify a unique target, offer a choice or explain manual
-  switching
+- If Board cannot verify a unique target, **J** opens the pane picker
 - Report focus success only after confirmation
-- A stale destination is declined and the request stays open
+- CLI jump declines a stale destination and leaves the request open
+- Dashboard **J** opens the picker when jump cannot focus a unique pane
 
 ## Linking
 
@@ -39,16 +38,8 @@ cmux is plan-014. Other hosts keep manual navigation hints.
 - Browse live panes by window, tab, title, and device
 - **Enter** confirms a new link
 - **Esc** cancels, **U** removes a saved link, **R** refreshes
-- **S** lets the operator visit a pane and return to confirm
 - An ended Codex session can jump once to a live pane without reopening or
   saving a new link
-
-## Temporary grouping
-
-When a detected Codex job and an unbound reporting thread could be
-duplicates, group only a unique live-title match. Count the conversation
-once. Restore a separate row if the match is lost. Stored slots, links, and
-CLI snapshots stay intact.
 
 ## Done when
 

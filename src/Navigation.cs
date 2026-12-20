@@ -1,5 +1,13 @@
 using System.Diagnostics;
 
+internal enum JumpOutcome
+{
+    Focused,
+    Stale,
+    Ambiguous,
+    Unverified
+}
+
 internal sealed class DetectedPane
 {
     public string Host { get; set; } = "ghostty";
@@ -92,44 +100,45 @@ internal static class Navigation
 
     public static int JumpSession(SessionState session)
     {
+        var outcome = TryJump(session);
+        switch (outcome)
+        {
+            case JumpOutcome.Focused:
+                Console.WriteLine($"focused slot {session.Slot}");
+                return 0;
+            case JumpOutcome.Stale:
+                Console.Error.WriteLine("Board declined the stale destination and left the request open.");
+                return 1;
+            case JumpOutcome.Ambiguous:
+                Console.Error.WriteLine("several Ghostty panes match this session. Choose one in the dashboard picker.");
+                return 1;
+            default:
+                Console.Error.WriteLine("Board cannot verify a unique pane. Switch to the agent terminal manually.");
+                return 1;
+        }
+    }
+
+    public static JumpOutcome TryJump(SessionState session)
+    {
         var panes = Discover();
         if (session.Destination is { Host: "ghostty", TerminalId: { } terminalId })
         {
             var live = panes.FirstOrDefault(p => p.TerminalId == terminalId);
             if (live is null)
-            {
-                Console.Error.WriteLine("Board declined the stale destination and left the request open.");
-                return 1;
-            }
+                return JumpOutcome.Stale;
 
             if (session.Destination.Pid is int savedPid && savedPid > 0 && live.Pid > 0 && live.Pid != savedPid)
-            {
-                Console.Error.WriteLine("Board declined the stale destination and left the request open.");
-                return 1;
-            }
+                return JumpOutcome.Stale;
 
             if (DestinationMatches(session, live) && FocusGhostty(terminalId))
-            {
-                Console.WriteLine($"focused slot {session.Slot}");
-                return 0;
-            }
+                return JumpOutcome.Focused;
         }
 
         var matches = MatchPanes(session, panes);
         if (matches.Count == 1 && matches[0].TerminalId is { } id && FocusGhostty(id))
-        {
-            Console.WriteLine($"focused slot {session.Slot}");
-            return 0;
-        }
+            return JumpOutcome.Focused;
 
-        if (matches.Count > 1)
-        {
-            Console.Error.WriteLine("several Ghostty panes match this session. Choose one in the dashboard picker.");
-            return 1;
-        }
-
-        Console.Error.WriteLine("Board cannot verify a unique pane. Switch to the agent terminal manually.");
-        return 1;
+        return matches.Count > 1 ? JumpOutcome.Ambiguous : JumpOutcome.Unverified;
     }
 
     public static bool DestinationMatches(SessionState session, DetectedPane pane) =>

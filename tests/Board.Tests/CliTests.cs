@@ -13,6 +13,15 @@ public class CliTests
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("board emit", result.Stdout);
         Assert.Contains("board mcp", result.Stdout);
+        Assert.DoesNotContain("board discover", result.Stdout);
+    }
+
+    [Fact]
+    public void Discover_is_not_a_command()
+    {
+        var result = Run("discover");
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("unknown command", result.Stderr);
     }
 
     [Fact]

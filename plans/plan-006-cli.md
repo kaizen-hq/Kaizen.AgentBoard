@@ -17,7 +17,7 @@ Implement the non-interactive commands. The live dashboard is plan-009.
 | `board list --json` | Versioned JSON snapshot with requests, progress, outcome, destination |
 | `board run -- <command> [args...]` | Launch child with fresh `BOARD_SESSION_ID`; capture a local destination when possible; preserve args, cwd, streams, and exit status; create no task reports |
 
-`board jump`, `board discover`, `board hook`, `board mcp`, and `board setup`
+`board jump`, `board hook`, `board mcp`, and `board setup`
 are specified in later plans. This plan wires their command names so
 `--help` is complete.
 
@@ -27,7 +27,7 @@ are specified in later plans. This plan wires their command names so
 - READY appears as `review` in command-line snapshots
 - Include underlying requests, progress, outcome, and available destination
   in JSON
-- Temporary Ghostty grouping does not change CLI snapshots
+- Ghostty grouping does not change CLI snapshots
 
 ## Done when
 

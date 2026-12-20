@@ -189,31 +189,25 @@ explain how to switch manually. Report focus success only after confirmation.
 
 ### Ghostty on macOS
 
-- **Discovery.** Use **D** or `board discover` to find supported foreground
-  jobs across windows, tabs and splits. Use process and terminal metadata.
-  Rescan after starting new agents. A verified registration for the same
-  job can take over a detected slot.
+- **Discovery.** **L** and **J** rescan Ghostty panes when they need a
+  destination. Use process and terminal metadata. Choosing a pane in the
+  picker is enough.
 - **Jump.** Prefer a valid saved link or registration. Check the device,
   foreground process, process start time and available terminal ID. For
   a Codex thread without a usable Ghostty destination, try a unique live
   thread ID, then an exact, unique leading conversation name. Reject
   conflicting IDs and ambiguous matches. See the supported
   [title formats](setup.md#jump-to-an-existing-codex-conversation).
-- **Temporary grouping.** When a detected Codex job and unbound reporting
-  thread could be duplicates, periodically check live titles. Group only
-  a unique match to the exact detected job and pane. Count the conversation
-  once and show the detected slot and device in Details. Restore a separate
-  row for a still-running job if the match is lost. This leaves the stored
-  slots, links and command-line snapshots intact.
+  If jump cannot verify a unique pane, **J** opens the pane picker.
 - **Manual linking.** Let the operator stay in Board, browse live panes by
   window, tab, title and device, and select with arrows or a click. A
   unique explicit `codex resume` ID may suggest a pane. Require **Enter**
   to confirm a new link. Recheck ownership and reject a changed target.
   **L** links an open reporting session without moving focus. The Jump
   picker links and focuses it. **Esc** cancels and **U** removes a saved
-  link from the picker. **R** refreshes the list. **S** lets the operator
-  visit a pane and return to confirm it. An ended Codex session can jump
-  once to a live pane without reopening the session or saving a new link.
+  link from the picker. **R** refreshes the list. An ended Codex session
+  can jump once to a live pane without reopening the session or saving a
+  new link.
 
 ### Other hosts
 

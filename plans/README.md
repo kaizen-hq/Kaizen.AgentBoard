@@ -23,7 +23,7 @@ Work in this repo is tracked as numbered plans. Numbers only go up.
 | [plan-007](plan-007-mcp.md) | MCP reporting server | Partial |
 | [plan-008](plan-008-client-hooks.md) | Client hooks | Done |
 | [plan-009](plan-009-dashboard.md) | Dashboard | Partial |
-| [plan-010](plan-010-ghostty-navigation.md) | Ghostty navigation | Partial |
+| [plan-010](plan-010-ghostty-navigation.md) | Ghostty navigation | Done |
 | [plan-011](plan-011-client-setup.md) | Client setup | Partial |
 | [plan-012](plan-012-acceptance-tests.md) | Acceptance tests | Partial |
 | [plan-013](plan-013-native-publish.md) | Native publish | Done |

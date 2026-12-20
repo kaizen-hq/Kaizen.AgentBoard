@@ -61,5 +61,6 @@ above. Leave unrelated handlers and servers in place.
 Board prefers a saved Ghostty link when that pane still matches the
 session. If the pane was reused or the link is missing, it tries a unique
 live thread ID in the pane title, then a unique conversation name in the
-title. Ambiguous titles require the operator to choose. Board never types
+title. If jump cannot verify a unique pane, **J** opens the pane picker.
+**L** links the selected slot without moving focus. Board never types
 into the agent terminal.

@@ -64,7 +64,6 @@ different version is required for Native AOT on .NET 11.
 - `board run -- <command> [args...]`
 - `board list` / `board list --json`
 - `board jump <slot>`
-- `board discover`
 - `board setup <client>`
 
 Unknown commands exit nonzero with a diagnostic.
