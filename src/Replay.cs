@@ -116,14 +116,14 @@ internal static class Replay
                 break;
             case "update_status":
                 session.Message = d.Message ?? session.Message;
-                session.Working = true;
+                ResumeWork(session);
                 Resolve(session, d.ResolvedRequestId ?? d.RequestId);
                 break;
             case "set_progress":
                 session.ProgressCurrent = d.Current;
                 session.ProgressTotal = d.Total;
                 session.ProgressUnits = d.Units;
-                session.Working = true;
+                ResumeWork(session);
                 break;
             case "request_attention":
                 UpsertRequest(session, d, ev.At);
@@ -151,9 +151,7 @@ internal static class Replay
             case "turn.started":
                 if (!string.IsNullOrWhiteSpace(d.TurnId))
                     session.CurrentTurnId = d.TurnId;
-                session.Working = true;
-                session.Completed = false;
-                session.Failed = false;
+                ResumeWork(session);
                 foreach (var request in session.Requests.Where(r => r.Blocking && !r.Earlier))
                     request.Earlier = true;
                 break;
@@ -180,7 +178,7 @@ internal static class Replay
                 session.Message = d.Summary ?? d.Message ?? session.Message;
                 break;
             case "tool.started":
-                session.Working = true;
+                ResumeWork(session);
                 session.Message = d.ToolName is null ? session.Message : $"Running {d.ToolName}";
                 break;
             case "tool.finished":
@@ -340,6 +338,14 @@ internal static class Replay
         session.Completed = false;
         session.Failed = false;
         session.Message = null;
+    }
+
+    static void ResumeWork(SessionState session)
+    {
+        session.Working = true;
+        session.Closed = false;
+        session.Completed = false;
+        session.Failed = false;
     }
 
     static void UpsertRequest(SessionState session, BoardEventData d, DateTimeOffset at)

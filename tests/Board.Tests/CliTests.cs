@@ -227,6 +227,17 @@ public class CliTests
     }
 
     [Fact]
+    public void Later_tool_activity_reopens_a_session_after_mcp_complete()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"grok-1","eventId":"g1","kind":"session.started","data":{"client":"grok"}}""");
+        Emit(home, """{"sessionId":"grok-1","eventId":"m1","via":"mcp","kind":"complete","data":{"ok":true,"summary":"done"}}""");
+        Assert.Equal("review", State(home));
+        Emit(home, """{"sessionId":"grok-1","eventId":"g2","kind":"tool.started","data":{"client":"grok","toolName":"read_file"}}""");
+        Assert.Equal("working", State(home));
+    }
+
+    [Fact]
     public void Setup_preview_writes_nothing_and_apply_is_idempotent()
     {
         using var home = new TempHome();
