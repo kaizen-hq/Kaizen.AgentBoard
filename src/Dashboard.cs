@@ -51,7 +51,8 @@ internal static class Dashboard
     static Hex1bWidget Build(RootContext ctx, BoardStore store, DashState state)
     {
         var view = Replay.Build(store);
-        var sessions = Order(view.Sessions, state.Stable);
+        var live = Replay.Live(view.Sessions);
+        var sessions = Order(live, state.Stable);
         if (sessions.Count == 0)
         {
             return ctx.VStack(v =>
@@ -84,15 +85,15 @@ internal static class Dashboard
 
         if (state.Picker)
             return BuildPicker(ctx, state, selected);
-        var need = view.Sessions.Count(s => Replay.Section(s) == "Needs You");
-        var working = view.Sessions.Count(s => Replay.PrimaryLabel(s) == "WORKING");
-        var ready = view.Sessions.Count(s => Replay.PrimaryLabel(s) == "READY");
+        var need = live.Count(s => Replay.Section(s) == "Needs You");
+        var working = live.Count(s => Replay.PrimaryLabel(s) == "WORKING");
+        var ready = live.Count(s => Replay.PrimaryLabel(s) == "READY");
         var header = $"AGENT BOARD   {need} need you · {working} working · {ready} ready   {(state.Cards ? "cards" : "list")} · {(state.Stable ? "stable" : "missions")}";
 
         var lines = new List<string> { header, "V cards/list   M stable/missions   N next   J jump   D discover   L link   Enter details   Q quit" };
         if (state.Stable && need > 0)
         {
-            var strip = string.Join("   ", view.Sessions
+            var strip = string.Join("   ", live
                 .Where(s => Replay.Section(s) == "Needs You")
                 .OrderBy(AttentionRank)
                 .ThenBy(s => s.Slot)

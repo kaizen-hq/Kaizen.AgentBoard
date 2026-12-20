@@ -98,15 +98,18 @@ below. Keep the underlying work, requests and outcome available in Details.
 | Pending permission observation or permission notification | APPROVAL | Needs You |
 | Reported failure | FAILED | Needs You |
 | Reported completion | READY | Ready for Review |
-| Closed session without a higher-priority state | ENDED | Ended |
+| Closed session without a higher-priority state | ENDED | Hidden from the live board |
 | Work in progress | WORKING | Working |
 | Discovered process without a report | DETECTED | Other Sessions |
 | Open session with no other current state | IDLE | Other Sessions |
 
-Show **Needs You** first, followed by **Working**, **Ready for Review**,
-**Other Sessions** and **Ended**. Within Needs You, sort blocked sessions
-first, then approvals, questions and failures. Break ties by slot. The
+Show **Needs You** first, followed by **Working**, **Ready for Review**
+and **Other Sessions**. Within Needs You, sort blocked sessions first,
+then approvals, questions and failures. Break ties by slot. The
 command-line snapshots call the dashboard's READY state `review`.
+Ended sessions leave the live dashboard and `board list`. Their reports
+and slot numbers stay in the store. `board list --all` still shows them.
+If that session reports again, it returns in the same slot.
 
 ### When a question stops blocking work
 

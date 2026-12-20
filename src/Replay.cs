@@ -239,6 +239,11 @@ internal static class Replay
         return label == "READY" ? "review" : label.ToLowerInvariant();
     }
 
+    public static bool IsLive(SessionState session) => PrimaryLabel(session) != "ENDED";
+
+    public static List<SessionState> Live(IEnumerable<SessionState> sessions) =>
+        sessions.Where(IsLive).ToList();
+
     public static string Section(SessionState session) => PrimaryLabel(session) switch
     {
         "BLOCKED" or "QUESTION" or "APPROVAL" or "FAILED" => "Needs You",

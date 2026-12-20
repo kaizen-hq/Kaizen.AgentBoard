@@ -19,6 +19,7 @@
 - turn end and idle prompts leave a session idle
 - a late turn end does not stop the current turn
 - a missing Claude session file ends an orphaned Claude card
+- ended sessions leave the live list and can return in the same slot
 - Claude and Grok setup preview writes nothing
 - applying setup twice keeps existing handlers and MCP servers
 
@@ -28,6 +29,7 @@
 - MCP `initialize`, `tools/list`, `check_in`, and `request_attention`
 - `board discover` found four Ghostty splits, including Claude Code and Grok
 - After the dead-card fix, `board list` showed orphan Claude slot 5 as ended, and idle Claude/Codex sessions as idle
+- After hiding ended cards, live `board list` omitted slots 4, 5, and 8
 - Hex1b native library `libhex1binterop.dylib` sits beside the published
   executable
 

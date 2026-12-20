@@ -50,7 +50,7 @@ internal static class BoardApp
               board                         Open the live dashboard
               board --help                  Show this help
               board emit                    Read one JSON event from stdin
-              board list [--json]           Print the current sessions
+              board list [--json] [--all]   Print live sessions, or every stored session
               board run -- <command> [args] Launch a child with BOARD_SESSION_ID
               board hook <client>           Translate one Codex, Claude, or Grok hook
               board mcp [--session <id>]    Serve reporting tools over stdin/stdout
@@ -119,30 +119,34 @@ internal static class BoardApp
     static int List(string[] args)
     {
         var json = args.Contains("--json");
-        WriteSnapshot(json);
+        var all = args.Contains("--all");
+        WriteSnapshot(json, all);
         return 0;
     }
 
-    public static void WriteSnapshot(bool json)
+    public static void WriteSnapshot(bool json, bool all = false)
     {
         var store = new BoardStore();
         var view = Replay.Build(store);
         foreach (var diagnostic in view.Diagnostics)
             Console.Error.WriteLine(diagnostic);
 
+        var sessions = all ? view.Sessions : Replay.Live(view.Sessions);
         if (json)
         {
-            Console.WriteLine(BoardJson.Serialize(Snapshot.From(view)));
+            var snapshot = Snapshot.From(view);
+            snapshot.Sessions = snapshot.Sessions.Where(s => all || s.State != "ended").ToList();
+            Console.WriteLine(BoardJson.Serialize(snapshot));
             return;
         }
 
-        if (view.Sessions.Count == 0)
+        if (sessions.Count == 0)
         {
             Console.WriteLine("No sessions. Connect a client with board setup <client> or send a first report with board emit.");
             return;
         }
 
-        foreach (var session in view.Sessions)
+        foreach (var session in sessions)
         {
             var state = Replay.SnapshotState(session);
             var name = Replay.DisplayName(session);

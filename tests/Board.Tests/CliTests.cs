@@ -153,7 +153,40 @@ public class CliTests
         var states = doc.RootElement.GetProperty("sessions").EnumerateArray()
             .ToDictionary(s => s.GetProperty("sessionId").GetString()!, s => s.GetProperty("state").GetString());
         Assert.Equal("idle", states["live-claude"]);
-        Assert.Equal("ended", states["dead-claude"]);
+        Assert.False(states.ContainsKey("dead-claude"));
+
+        var all = Run("list --json --all", home.BoardHome, home: home.Home);
+        using var allDoc = JsonDocument.Parse(all.Stdout);
+        var allStates = allDoc.RootElement.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("sessionId").GetString()!, s => s.GetProperty("state").GetString());
+        Assert.Equal("ended", allStates["dead-claude"]);
+    }
+
+    [Fact]
+    public void Ended_sessions_leave_the_live_list_and_return_in_the_same_slot()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"keep","eventId":"k1","kind":"check_in","data":{"task":"stay"}}""");
+        Emit(home, """{"sessionId":"gone","eventId":"g1","kind":"check_in","data":{"task":"leave"}}""");
+        Emit(home, """{"sessionId":"gone","eventId":"g2","kind":"session.ended","data":{}}""");
+
+        var live = Run("list --json", home.BoardHome);
+        using var liveDoc = JsonDocument.Parse(live.Stdout);
+        var liveSessions = liveDoc.RootElement.GetProperty("sessions");
+        Assert.Equal(1, liveSessions.GetArrayLength());
+        Assert.Equal("keep", liveSessions[0].GetProperty("sessionId").GetString());
+
+        var all = Run("list --json --all", home.BoardHome);
+        using var allDoc = JsonDocument.Parse(all.Stdout);
+        Assert.Equal(2, allDoc.RootElement.GetProperty("sessions").GetArrayLength());
+
+        Emit(home, """{"sessionId":"gone","eventId":"g3","kind":"session.started","data":{"client":"claude"}}""");
+        var back = Run("list --json", home.BoardHome);
+        using var backDoc = JsonDocument.Parse(back.Stdout);
+        var returned = backDoc.RootElement.GetProperty("sessions").EnumerateArray()
+            .Single(s => s.GetProperty("sessionId").GetString() == "gone");
+        Assert.Equal(2, returned.GetProperty("slot").GetInt32());
+        Assert.Equal("idle", returned.GetProperty("state").GetString());
     }
 
     [Fact]
