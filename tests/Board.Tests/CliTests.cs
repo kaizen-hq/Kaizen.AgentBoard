@@ -58,18 +58,20 @@ public class CliTests
         var morph = Frame(7000);
         Assert.Contains("SELF TEST", morph.Stdout);
         Assert.Contains("Grok Diesel", morph.Stdout);
-        Assert.Contains("AGENT BOARD", morph.Stdout);
+        Assert.DoesNotContain("need you", morph.Stdout);
         Assert.DoesNotContain("GROK DIESEL ....", morph.Stdout);
 
-        // Then the splash scrolls up until the header is at the top, which is the normal board.
+        // Then the splash scrolls up until the cards are one row from the top; the header bar
+        // only appears when the board takes over.
         var handoff = Frame(12000);
         Assert.Contains("Grok Diesel", handoff.Stdout);
         Assert.Contains("John Ram", handoff.Stdout);
         Assert.Contains("· EMPTY", handoff.Stdout);
-        Assert.Contains("[?] help", handoff.Stdout);
         Assert.DoesNotContain("SELF TEST", handoff.Stdout);
-        Assert.DoesNotContain("K·", handoff.Stdout);
-        Assert.StartsWith(" AGENT BOARD", handoff.Stdout.TrimStart('\r', '\n'));
+        Assert.DoesNotContain("need you", handoff.Stdout);
+        var lines = handoff.Stdout.Replace("\r", "").Split('\n');
+        Assert.Equal("", lines[0].Trim());
+        Assert.StartsWith("┌", lines[1]);
 
         var narrow = Frame(4000, "40");
         Assert.Contains("AGENT BOARD", narrow.Stdout);

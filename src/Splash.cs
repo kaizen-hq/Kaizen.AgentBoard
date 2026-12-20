@@ -72,7 +72,7 @@ internal static partial class Dashboard
 
         if (state.SplashAtMs < 0 && ms >= endMs)
         {
-            state.SplashDone = true;
+            EndSplash(state);
             return null;
         }
 
@@ -127,11 +127,18 @@ internal static partial class Dashboard
     }
 
     // The part above the roster: logo, title, self test and the FOUND line, with the rows each one takes.
-    static List<(Hex1bWidget Widget, int Rows)> SplashTop<TParent>(WidgetContext<TParent> v, List<SessionState> agents, DashState state, double ms)
+    static List<(Hex1bWidget Widget, int Rows)> SplashTop<TParent>(WidgetContext<TParent> v, List<SessionState> agents, DashState state, double ms, bool logoAsRows = false)
         where TParent : Hex1bWidget
     {
         var wide = SplashWide(state);
-        var top = new List<(Hex1bWidget, int)> { (HelpLogo(v, state), 4), (v.Text(""), 1) };
+        // Once the scroll starts the logo image gives way to four blank rows that scroll off one by one.
+        // Dropping the image while other rows move into its cells left those cells blank in Ghostty.
+        var top = new List<(Hex1bWidget, int)>();
+        if (logoAsRows)
+            top.AddRange(Enumerable.Range(0, 4).Select(_ => ((Hex1bWidget)v.Text(""), 1)));
+        else
+            top.Add((HelpLogo(v, state), 4));
+        top.Add((v.Text(""), 1));
 
         // Type the title one letter at a time; a space costs one step like a letter.
         const string plain = "AGENT BOARD";
@@ -197,9 +204,6 @@ internal static partial class Dashboard
     {
         var shown = 1 + (int)(ms / CardStepMs);
         var slotted = agents.Where(s => s.Slot is >= 1 and <= BoardStore.SlotCount).ToList();
-        var need = live.Count(s => Replay.Section(s) == "Needs You");
-        var working = live.Count(s => Replay.PrimaryLabel(s) == "WORKING");
-        var ready = live.Count(s => Replay.PrimaryLabel(s) == "READY");
         // From the first scrolled row, mark the slot the board will select, so the last frame is the board.
         var selected = scrolled > 0 ? (state.SelectedSlot is >= 1 and <= BoardStore.SlotCount ? state.SelectedSlot : 1) : 0;
 
@@ -207,7 +211,7 @@ internal static partial class Dashboard
         {
             var children = new List<Hex1bWidget>();
             var dropped = 0;
-            foreach (var (widget, rows) in SplashTop(v, agents, state, 1_000_000))
+            foreach (var (widget, rows) in SplashTop(v, agents, state, 1_000_000, logoAsRows: scrolled > 0))
             {
                 if (dropped + rows <= scrolled)
                 {
@@ -218,7 +222,8 @@ internal static partial class Dashboard
                 children.Add(widget);
             }
 
-            children.Add(HeaderBar(v, need, working, ready, state));
+            // The header bar waits for the cards to reach the top; until then a blank row keeps its place.
+            children.Add(v.Text(""));
             // A plain grid, not a scroll panel: the board's own scroll panel must not inherit the
             // tiny height this one has while the splash still fills the screen.
             children.Add(v.WrapPanel(w => Enumerable.Range(1, BoardStore.SlotCount).Select(slot =>
@@ -231,10 +236,12 @@ internal static partial class Dashboard
                         : w.Text("").FixedWidth(34).FixedHeight(6);
                 return w.Padding(0, 1, 0, 1, card);
             }).ToArray()).FillHeight());
-            children.Add(scrolled > 0 ? Footer(v, state) : Colored(v, "  PRESS ANY KEY", Hex1bColor.Yellow));
+            children.Add(Colored(v, "  PRESS ANY KEY", Hex1bColor.Yellow));
             return children.ToArray();
         });
     }
+
+    static void EndSplash(DashState state) => state.SplashDone = true;
 
     static Hex1bWidget Colored<TParent>(WidgetContext<TParent> ctx, string text, Hex1bColor color)
         where TParent : Hex1bWidget =>
@@ -244,7 +251,7 @@ internal static partial class Dashboard
     {
         void Skip()
         {
-            state.SplashDone = true;
+            EndSplash(state);
             state.Invalidate?.Invoke();
         }
 
