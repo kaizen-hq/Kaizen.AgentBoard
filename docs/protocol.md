@@ -52,17 +52,17 @@ for the operator.
 
 | Kind | Meaning |
 | --- | --- |
-| `session.started` | Client session started or resumed |
+| `session.started` | Client session started or resumed. The session is open and idle until work begins. |
 | `session.ended` | Client session ended |
 | `turn.started` | User prompt, including a follow-up. Current blockers become earlier. |
-| `turn.ended` | Turn ended. Matching approvals clear. |
+| `turn.ended` | Turn ended. Matching approvals clear. Work is no longer in progress. |
 | `task.completed` | Successful completion. Current blockers become earlier. |
 | `task.failed` | Turn or task failed |
 | `tool.started` | Tool began |
 | `tool.finished` | Tool finished. Matching approval clears. |
 | `tool.failed` | Tool denied or failed. Does not fail the task. |
 | `permission.pending` | Provisional permission observation |
-| `notification` | Input or permission notification |
+| `notification` | Permission notification, input request, or idle prompt. An idle prompt means the session is waiting for the next user message. |
 | `attention.resolved` | Matching request is removed |
 | `subagent.started` | Identified subagent started |
 | `subagent.stopped` | Identified subagent stopped. Parent stays open. |

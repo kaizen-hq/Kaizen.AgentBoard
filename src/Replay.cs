@@ -144,7 +144,6 @@ internal static class Replay
                 break;
             case "session.started":
                 session.Closed = false;
-                session.Working = true;
                 session.Client ??= d.Client;
                 break;
             case "turn.started":
@@ -152,11 +151,14 @@ internal static class Replay
                     session.CurrentTurnId = d.TurnId;
                 session.Working = true;
                 session.Completed = false;
+                session.Failed = false;
                 foreach (var request in session.Requests.Where(r => r.Blocking && !r.Earlier))
                     request.Earlier = true;
                 break;
             case "turn.ended":
                 ClearTurnPermissions(session, d.TurnId);
+                if (IsCurrentTurn(session, d.TurnId))
+                    session.Working = false;
                 break;
             case "task.completed":
                 session.Completed = true;
@@ -213,7 +215,7 @@ internal static class Replay
     {
         if (CurrentRequests(session).Any(r => r.Blocking))
             return "BLOCKED";
-        if (CurrentRequests(session).Any(r => !r.Blocking) || HasInputNotification(session))
+        if (CurrentRequests(session).Any(r => !r.Blocking))
             return "QUESTION";
         if (session.Permissions.Count > 0)
             return "APPROVAL";
@@ -357,17 +359,26 @@ internal static class Replay
             return;
         }
 
-        if (type is "idle_prompt" or "input" or "")
+        if (type is "idle_prompt")
         {
-            session.Requests.Add(new AttentionRequest
+            session.Working = false;
+            return;
+        }
+
+        if (type is "input")
+        {
+            var id = string.IsNullOrWhiteSpace(d.RequestId) ? "input" : d.RequestId;
+            UpsertRequest(session, new BoardEventData
             {
-                RequestId = d.RequestId ?? ("note-" + at.ToUnixTimeMilliseconds()),
+                RequestId = id,
                 Question = d.Message ?? d.Question ?? "Input needed",
-                Blocking = false,
-                At = at
-            });
+                Blocking = false
+            }, at);
         }
     }
 
-    static bool HasInputNotification(SessionState session) => false;
+    static bool IsCurrentTurn(SessionState session, string? turnId) =>
+        string.IsNullOrWhiteSpace(turnId)
+        || string.IsNullOrWhiteSpace(session.CurrentTurnId)
+        || string.Equals(session.CurrentTurnId, turnId, StringComparison.Ordinal);
 }

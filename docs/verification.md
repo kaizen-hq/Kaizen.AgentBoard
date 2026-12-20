@@ -15,7 +15,9 @@
 - invalid event kinds fail
 - `board run` preserves the child exit status
 - hook parse failures exit 0
-- Claude SessionStart records a working session
+- Claude SessionStart records an idle session
+- turn end and idle prompts leave a session idle
+- a late turn end does not stop the current turn
 - Claude and Grok setup preview writes nothing
 - applying setup twice keeps existing handlers and MCP servers
 

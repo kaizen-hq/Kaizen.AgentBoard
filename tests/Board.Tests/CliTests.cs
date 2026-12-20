@@ -94,7 +94,46 @@ public class CliTests
         var json = Run("list --json", home.BoardHome);
         using var doc = JsonDocument.Parse(json.Stdout);
         Assert.Equal("claude-1", doc.RootElement.GetProperty("sessions")[0].GetProperty("sessionId").GetString());
-        Assert.Equal("working", doc.RootElement.GetProperty("sessions")[0].GetProperty("state").GetString());
+        Assert.Equal("idle", doc.RootElement.GetProperty("sessions")[0].GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public void Turn_end_and_idle_prompt_leave_the_session_idle()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"s","eventId":"1","kind":"session.started","data":{"client":"claude"}}""");
+        Emit(home, """{"sessionId":"s","eventId":"2","kind":"turn.started","data":{"turnId":"t1"}}""");
+        Assert.Equal("working", State(home));
+
+        Emit(home, """{"sessionId":"s","eventId":"3","kind":"turn.ended","data":{"turnId":"t1"}}""");
+        Assert.Equal("idle", State(home));
+
+        Emit(home, """{"sessionId":"s","eventId":"4","kind":"notification","data":{"notificationType":"idle_prompt","message":"Waiting for your next prompt"}}""");
+        Emit(home, """{"sessionId":"s","eventId":"5","kind":"notification","data":{"notificationType":"idle_prompt","message":"Waiting for your next prompt"}}""");
+        var json = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var session = doc.RootElement.GetProperty("sessions")[0];
+        Assert.Equal("idle", session.GetProperty("state").GetString());
+        Assert.Equal(0, session.GetProperty("requests").GetArrayLength());
+    }
+
+    [Fact]
+    public void Late_turn_end_does_not_stop_the_current_turn()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"s","eventId":"1","kind":"turn.started","data":{"turnId":"t2"}}""");
+        Emit(home, """{"sessionId":"s","eventId":"2","kind":"turn.ended","data":{"turnId":"t1"}}""");
+        Assert.Equal("working", State(home));
+    }
+
+    [Fact]
+    public void New_prompt_clears_a_previous_failure()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"s","eventId":"1","kind":"task.failed","data":{"summary":"stopped"}}""");
+        Assert.Equal("failed", State(home));
+        Emit(home, """{"sessionId":"s","eventId":"2","kind":"turn.started","data":{"turnId":"t2"}}""");
+        Assert.Equal("working", State(home));
     }
 
     [Fact]
