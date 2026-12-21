@@ -288,7 +288,7 @@ internal static partial class Dashboard
         {
             return ctx.Border(v =>
             [
-                v.Text("AGENT BOARD"),
+                v.Text($"AGENT BOARD {BoardVersion.Value}"),
                 v.Text("No sessions yet."),
                 v.Text("Connect a client: board setup grok"),
                 v.Text("Or send a first report: board emit"),
@@ -935,7 +935,7 @@ internal static partial class Dashboard
     static Hex1bWidget HeaderBar(WidgetContext<VStackWidget> ctx, int need, int working, int ready, DashState state) =>
         ctx.InfoBar(bar =>
         [
-            bar.Section(" AGENT BOARD", Hex1bColor.Black, Hex1bColor.Cyan),
+            bar.Section($" AGENT BOARD {BoardVersion.Value}", Hex1bColor.Black, Hex1bColor.Cyan),
             bar.Divider("  "),
             bar.Section($"{need} need you", Hex1bColor.Black, need > 0 ? Hex1bColor.Yellow : Hex1bColor.Gray),
             bar.Divider("  "),
@@ -949,7 +949,7 @@ internal static partial class Dashboard
     static Hex1bWidget HelpHeader(WidgetContext<VStackWidget> ctx) =>
         ctx.InfoBar(bar =>
         [
-            bar.Section(" AGENT BOARD", Hex1bColor.Black, Hex1bColor.Cyan),
+            bar.Section($" AGENT BOARD {BoardVersion.Value}", Hex1bColor.Black, Hex1bColor.Cyan),
             bar.Divider("  "),
             bar.Section("help")
         ]);
@@ -963,7 +963,7 @@ internal static partial class Dashboard
 
     static Hex1bWidget BuildHelp(RootContext ctx, DashState state)
     {
-        return ctx.VStack(v =>
+        return ctx.Padding(2, 1, ctx.VStack(v =>
         [
             HelpHeader(v),
             HelpLogo(v, state),
@@ -990,7 +990,7 @@ internal static partial class Dashboard
             v.Text(""),
             v.Text("© 2026 Kaizenio, Inc."),
             v.Text("Esc close   Q quit")
-        ]).InputBindings(b =>
+        ])).InputBindings(b =>
         {
             BindLetter(b, Hex1bKey.Q, c => c.RequestStop(), "Quit");
             BindHelp(b, state);

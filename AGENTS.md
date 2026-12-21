@@ -9,7 +9,7 @@ for 1.0.0.
 
 The first version came from the commit count on `main`. At 60 commits the
 version was 0.6.0. The minor number is the commit count divided by 10. The
-patch number is the remainder. The current version is 0.6.9.
+patch number is the remainder. The current version is 0.7.0.
 
 When you change the product, bump the version in the same change:
 

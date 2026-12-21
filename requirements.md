@@ -23,6 +23,8 @@ waiting agent, answers in that pane and sees work resume on Board.
   On an empty board, show how to connect a client or send a first report.
   When input or output is redirected, print a plain snapshot and exit.
   List commands and arguments with `board --help`.
+  Show the current version in the dashboard header and on the help page.
+  Keep a margin at the top and left of the help page.
 - On start, show a boot splash: a self test, the live agents as a list,
   then the list turns into the cards. Any key skips it.
   `BOARD_SPLASH=0` turns it off.
