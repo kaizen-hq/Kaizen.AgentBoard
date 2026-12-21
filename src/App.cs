@@ -22,6 +22,7 @@ internal static class BoardApp
                 "jump" => Jump(args.Skip(1).ToArray()),
                 "defrag" => Defrag(),
                 "setup" => Setup.Run(args.Skip(1).ToArray()),
+                "doctor" => Doctor.Run(args.Skip(1).ToArray()),
                 "ui-capture" => await CaptureUiAsync(),
                 _ => Unknown(args[0])
             };
@@ -94,6 +95,8 @@ internal static class BoardApp
               board defrag                  Pack live sessions into the first slots
               board setup <client> [--apply]
                                             Preview or apply hook and MCP setup
+              board doctor [--out <file.zip>]
+                                            Pack the store and setup checks in a zip
 
             Environment:
               BOARD_HOME         Absolute path to an isolated store

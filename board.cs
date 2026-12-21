@@ -12,6 +12,7 @@
 #:package Microsoft.Extensions.Hosting@11.0.0
 #:include src/App.cs
 #:include src/Dashboard.cs
+#:include src/Doctor.cs
 #:include src/Hooks.cs
 #:include src/Json.cs
 #:include src/Logo.cs

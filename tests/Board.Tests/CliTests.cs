@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.7.4", result.Stdout.Trim());
+        Assert.Equal("0.7.5", result.Stdout.Trim());
     }
 
     [Fact]
@@ -373,9 +373,9 @@ public class CliTests
         Assert.Contains("KAIZEN.IO", help.Stdout);
         Assert.Contains("© 2026 Kaizenio, Inc.", help.Stdout);
         Assert.Contains("never types into an agent pane", help.Stdout);
-        Assert.Contains("0.7.4", help.Stdout);
+        Assert.Contains("0.7.5", help.Stdout);
         var helpLines = help.Stdout.Replace("\r", "").Split('\n');
-        Assert.StartsWith(" AGENT BOARD 0.7.4", helpLines[0]);
+        Assert.StartsWith(" AGENT BOARD 0.7.5", helpLines[0]);
         Assert.Equal("", helpLines[1].Trim());
         Assert.StartsWith("  ", helpLines[2]);
 
@@ -1205,6 +1205,43 @@ public class CliTests
         Assert.DoesNotContain("old-board", settingsText);
         Assert.DoesNotContain("mcpServers", settingsText);
         Assert.Contains("hook claude", settingsText);
+    }
+
+    [Fact]
+    public void Doctor_packs_the_store_and_only_boards_own_config_entries()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"a","eventId":"a1","kind":"check_in","data":{"task":"watch","name":"Grok Diesel","client":"grok"}}""");
+        var codex = Path.Combine(home.Home, ".codex");
+        Directory.CreateDirectory(codex);
+        File.WriteAllText(Path.Combine(codex, "hooks.json"),
+            """{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/opt/homebrew/Cellar/board/0.6.3/bin/board hook codex"}]}]}}""");
+        File.WriteAllText(Path.Combine(codex, "config.toml"), """
+            api_key = "sk-secret-value"
+            [mcp_servers.board]
+            command = "/gone/board"
+            args = ["mcp"]
+            """);
+        var zip = Path.Combine(home.Home, "out", "doctor.zip");
+
+        var result = Run($"doctor --out {zip}", home.BoardHome, home: home.Home);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains($"Wrote {zip}", result.Stdout);
+        Assert.Contains("MISSING /opt/homebrew/Cellar/board/0.6.3/bin/board hook codex", result.Stdout);
+        Assert.Contains("codex hooks calls /opt/homebrew/Cellar/board/0.6.3/bin/board, which does not exist", result.Stdout);
+        Assert.Contains("MISSING /gone/board mcp", result.Stdout);
+
+        using var archive = System.IO.Compression.ZipFile.OpenRead(zip);
+        var names = archive.Entries.Select(e => e.FullName).ToList();
+        Assert.Contains("doctor.txt", names);
+        Assert.Contains("list.json", names);
+        Assert.Contains("client-entries.txt", names);
+        Assert.Contains(names, n => n.StartsWith("store/events/", StringComparison.Ordinal) && n.EndsWith(".ndjson", StringComparison.Ordinal));
+        foreach (var entry in archive.Entries)
+        {
+            using var reader = new StreamReader(entry.Open());
+            Assert.DoesNotContain("sk-secret-value", reader.ReadToEnd());
+        }
     }
 
     [Fact]

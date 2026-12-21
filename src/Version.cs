@@ -1,4 +1,4 @@
 internal static class BoardVersion
 {
-    public const string Value = "0.7.4";
+    public const string Value = "0.7.5";
 }

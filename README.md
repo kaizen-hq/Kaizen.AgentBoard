@@ -1,6 +1,6 @@
 # Agent Board
 
-Version 0.7.4
+Version 0.7.5
 
 Agent Board lets one person dedicate a terminal to monitoring multiple
 agents on the same computer.
@@ -21,11 +21,11 @@ brew install kaizen-hq/tap/board
 
 Or install from the GitHub release zip:
 
-1. Download `board-0.7.4-osx-arm64.zip` and `SHA256SUMS` from the GitHub release.
+1. Download `board-0.7.5-osx-arm64.zip` and `SHA256SUMS` from the GitHub release.
 2. Check the zip: `shasum -a 256 -c SHA256SUMS`.
 3. Unzip it. Keep every file from the zip in the same folder.
 4. Put that folder on `PATH`, or call `board` by its full path.
-5. Run `board --version`. It prints `0.7.4`.
+5. Run `board --version`. It prints `0.7.5`.
 6. Preview client setup, then apply it:
 
 ```sh
@@ -47,7 +47,7 @@ operator asks for 1.0.0.
 
 The first version came from the commit count on `main`. At 60 commits the
 version was 0.6.0. The minor number is the commit count divided by 10. The
-patch number is the remainder. The current version is 0.7.4.
+patch number is the remainder. The current version is 0.7.5.
 
 When you change the product, bump the version in the same change:
 
@@ -82,6 +82,9 @@ board --help
 ```
 
 Set `BOARD_HOME` to an absolute path to isolate the local store.
+
+To report a problem, run `board doctor`. It writes one zip, prints what
+it captured, and prints the zip's full path.
 
 ## Docs
 

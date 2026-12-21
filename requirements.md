@@ -296,6 +296,14 @@ included, use manual navigation.
 - Treat the store as private to one operating-system user. Other processes
   running as that user can read or change it. Agents and scripts must
   keep secrets and sensitive data out of free-text reports.
+- `board doctor` writes one zip for an investigation and prints the files
+  it captured and the zip's full path. The default place is the Desktop;
+  `--out` sets another. The zip holds the whole store, the board snapshot
+  as JSON, the client versions, the running `board` processes and their
+  parents, and only Board's own hook and MCP commands from client configs,
+  each marked when its executable is missing. It never copies a whole
+  client config file, because those can hold keys or account data
+  ([ADR-0035](decisions/0035-doctor-package.md)).
 
 ## 7. Build and support boundaries
 
