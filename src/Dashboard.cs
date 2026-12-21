@@ -1012,7 +1012,7 @@ internal static partial class Dashboard
                 body.Text("States"),
                 body.Text("  ! BLOCKED, QUESTION, APPROVAL, FAILED"),
                 body.Text("  ● WORKING"),
-                body.Text("  ✓ READY for five minutes, then IDLE"),
+                body.Text("  ✓ READY for twenty minutes, then IDLE"),
                 body.Text("  · EMPTY"),
                 body.Text(""),
                 body.Text("Slots"),

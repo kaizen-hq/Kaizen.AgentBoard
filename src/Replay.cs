@@ -527,7 +527,7 @@ internal static class Replay
     static bool ReadyExpired(SessionState session)
     {
         var at = session.OutcomeAt ?? session.LastReport;
-        return DateTimeOffset.UtcNow - at >= TimeSpan.FromMinutes(5);
+        return DateTimeOffset.UtcNow - at >= TimeSpan.FromMinutes(20);
     }
 
     static void ClearToolMessage(SessionState session)

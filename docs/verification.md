@@ -17,7 +17,7 @@
 - hook parse failures exit 0
 - Claude SessionStart records an idle session
 - turn end and idle prompts leave a session ready and drop a leftover Running tool message
-- a ready session becomes idle after five quiet minutes
+- a ready session stays ready at 19 minutes and becomes idle after twenty quiet minutes
 - a late turn end does not stop the current turn
 - a missing Claude session file ends an orphaned Claude card
 - ended sessions leave the live list and can return in the same slot

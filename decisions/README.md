@@ -19,7 +19,7 @@ Architecture and product decisions for Agent Board, one file each.
 | [ADR-0005](0005-one-event-protocol.md) | One versioned event protocol for scripts, hooks and MCP | Accepted | 2026-12-19 |
 | [ADR-0006](0006-session-identity.md) | Opaque session IDs; MCP reports bind to the calling client session | Accepted | 2026-12-19 |
 | [ADR-0007](0007-privacy.md) | Keep only recognized fields; read no transcripts or terminal contents | Accepted | 2026-12-19 |
-| [ADR-0008](0008-states-and-ready.md) | One primary state per card; READY for five minutes, then IDLE | Accepted | 2026-12-19 |
+| [ADR-0008](0008-states-and-ready.md) | One primary state per card; READY for twenty minutes, then IDLE | Accepted | 2026-12-19 |
 | [ADR-0009](0009-ended-sessions.md) | Ended sessions leave the board; their history stays | Accepted | 2026-12-19 |
 | [ADR-0010](0010-twelve-slots.md) | Twelve stable slots, an overflow list, place and defrag | Accepted | 2026-12-19 |
 | [ADR-0011](0011-cards-stable-default.md) | Cards in stable mode by default; no Needs You strip | Accepted | 2026-12-19 |

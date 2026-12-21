@@ -1,4 +1,4 @@
-# ADR-0008: One primary state per card; READY for five minutes, then IDLE
+# ADR-0008: One primary state per card; READY for twenty minutes, then IDLE
 
 **Status:** Accepted  
 **Date:** 2026-12-19
@@ -13,8 +13,9 @@ end, idle prompt) first made cards look busy or blocked.
 
 - Each card shows one state, chosen by a fixed priority: BLOCKED,
   QUESTION, APPROVAL, FAILED, READY, ENDED, WORKING, DETECTED, IDLE.
-- READY shows for 5 minutes after a turn ends or a task completes, then
-  the card shows IDLE.
+- READY shows for 20 minutes after a turn ends or a task completes, then
+  the card shows IDLE. The operator asked for 20 minutes on 2026-12-21.
+  The first window was 5 minutes.
 - Session start, turn end and idle prompts mean IDLE, not WORKING.
 - Claude's `agent_needs_input` and open dialogs mean APPROVAL.
 

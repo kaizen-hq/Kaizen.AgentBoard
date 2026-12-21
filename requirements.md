@@ -118,11 +118,11 @@ below. Keep the underlying work, requests and outcome available in Details.
 | Current nonblocking question or input notification | QUESTION | Needs You |
 | Pending permission observation or permission notification | APPROVAL | Needs You |
 | Reported failure | FAILED | Needs You |
-| Turn ended or reported completion, within the last 5 minutes | READY | Ready for Review |
+| Turn ended or reported completion, within the last 20 minutes | READY | Ready for Review |
 | Closed session without a higher-priority state | ENDED | Hidden from the live board |
 | Work in progress | WORKING | Working |
 | Discovered process without a report | DETECTED | Other Sessions |
-| Open session with no other current state, or ready for more than 5 minutes | IDLE | Other Sessions |
+| Open session with no other current state, or ready for more than 20 minutes | IDLE | Other Sessions |
 
 A question tool is a question, not an approval: Codex `request_user_input`
 and `request_user_input_async`, and Claude `AskUserQuestion`. When the

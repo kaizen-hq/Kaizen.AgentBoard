@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.7.6", result.Stdout.Trim());
+        Assert.Equal("0.7.7", result.Stdout.Trim());
     }
 
     [Fact]
@@ -373,9 +373,9 @@ public class CliTests
         Assert.Contains("KAIZEN.IO", help.Stdout);
         Assert.Contains("© 2026 Kaizenio, Inc.", help.Stdout);
         Assert.Contains("never types into an agent pane", help.Stdout);
-        Assert.Contains("0.7.6", help.Stdout);
+        Assert.Contains("0.7.7", help.Stdout);
         var helpLines = help.Stdout.Replace("\r", "").Split('\n');
-        Assert.StartsWith(" AGENT BOARD 0.7.6", helpLines[0]);
+        Assert.StartsWith(" AGENT BOARD 0.7.7", helpLines[0]);
         Assert.Equal("", helpLines[1].Trim());
         Assert.StartsWith("  ", helpLines[2]);
 
@@ -517,12 +517,19 @@ public class CliTests
     }
 
     [Fact]
-    public void Ready_session_becomes_idle_after_five_quiet_minutes()
+    public void Ready_session_becomes_idle_after_twenty_quiet_minutes()
     {
-        using var home = new TempHome();
-        Emit(home, """{"sessionId":"s","eventId":"1","at":"2026-12-19T17:59:00Z","kind":"turn.started","data":{"turnId":"t1"}}""");
-        Emit(home, """{"sessionId":"s","eventId":"2","at":"2026-12-19T18:00:00Z","kind":"turn.ended","data":{"turnId":"t1"}}""");
-        Assert.Equal("idle", State(home));
+        using var ready = new TempHome();
+        var stillReady = DateTimeOffset.UtcNow.AddMinutes(-19);
+        Emit(ready, "{\"sessionId\":\"s\",\"eventId\":\"1\",\"at\":\"" + stillReady.AddSeconds(-30).ToString("o") + "\",\"kind\":\"turn.started\",\"data\":{\"turnId\":\"t1\"}}");
+        Emit(ready, "{\"sessionId\":\"s\",\"eventId\":\"2\",\"at\":\"" + stillReady.ToString("o") + "\",\"kind\":\"turn.ended\",\"data\":{\"turnId\":\"t1\"}}");
+        Assert.Equal("review", State(ready));
+
+        using var idle = new TempHome();
+        var expired = DateTimeOffset.UtcNow.AddMinutes(-21);
+        Emit(idle, "{\"sessionId\":\"s\",\"eventId\":\"1\",\"at\":\"" + expired.AddSeconds(-30).ToString("o") + "\",\"kind\":\"turn.started\",\"data\":{\"turnId\":\"t1\"}}");
+        Emit(idle, "{\"sessionId\":\"s\",\"eventId\":\"2\",\"at\":\"" + expired.ToString("o") + "\",\"kind\":\"turn.ended\",\"data\":{\"turnId\":\"t1\"}}");
+        Assert.Equal("idle", State(idle));
     }
 
     [Fact]
