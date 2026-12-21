@@ -199,6 +199,24 @@ internal static partial class Dashboard
             }
         }
 
+        if (Environment.GetEnvironmentVariable("BOARD_UI_KEYS") is { Length: > 0 } keys)
+        {
+            // A comma list of keys, for example "?,esc" or "enter,esc", each followed by a short pause.
+            foreach (var key in keys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                switch (key)
+                {
+                    case "esc": await auto.EscapeAsync(); break;
+                    case "enter": await auto.KeyAsync(Hex1bKey.Enter); break;
+                    case "down": await auto.KeyAsync(Hex1bKey.DownArrow); break;
+                    case "up": await auto.KeyAsync(Hex1bKey.UpArrow); break;
+                    case "right": await auto.KeyAsync(Hex1bKey.RightArrow); break;
+                    default: await auto.TypeAsync(key); break;
+                }
+                await Task.Delay(300);
+            }
+        }
+
         using var snapshot = auto.CreateSnapshot();
         var text = snapshot.GetScreenText();
         if (!state.SplashDone)
@@ -226,7 +244,8 @@ internal static partial class Dashboard
     static (int X, int Y)? FindText(string screen, string needle)
     {
         var lines = screen.Replace("\r", "", StringComparison.Ordinal).Split('\n');
-        for (var y = 0; y < lines.Length; y++)
+        // Line 0 is the header, whose version number can contain a slot number.
+        for (var y = 1; y < lines.Length; y++)
         {
             var x = lines[y].IndexOf(needle, StringComparison.Ordinal);
             if (x >= 0)
@@ -262,7 +281,25 @@ internal static partial class Dashboard
         return state.View;
     }
 
+    // Hex1b reuses layout nodes by position, and a reused root kept the old screen's layout: after
+    // help or Details closed, the card panel stayed as short as the old screen's part. When the screen
+    // changes, the root switches between two equal wrapper types, so Hex1b builds a fresh tree.
     static Hex1bWidget Build(RootContext ctx, BoardStore store, DashState state)
+    {
+        var widget = BuildScreen(ctx, store, state);
+        var screen = state.Help ? "help" : state.Picker ? "picker" : state.Details ? "details" : state.Cards ? "cards" : "list";
+        if (!state.SplashDone)
+            screen = "splash";
+        if (screen != state.Screen)
+        {
+            state.Screen = screen;
+            state.FreshRoot = !state.FreshRoot;
+        }
+
+        return state.FreshRoot ? ctx.Padding(0, 0, widget) : ctx.ThemePanel(theme => theme, widget);
+    }
+
+    static Hex1bWidget BuildScreen(RootContext ctx, BoardStore store, DashState state)
     {
         RefreshLayoutSize(state);
         if (!state.SplashDone && BuildSplash(ctx, store, state) is { } splash)
@@ -1533,6 +1570,8 @@ internal static partial class Dashboard
         public List<SessionState>? SplashLive;
         public List<DetectedPane> Panes = [];
         public int PaneMatches;
+        public string Screen = "";
+        public bool FreshRoot;
         public bool NoPane;
     }
 }

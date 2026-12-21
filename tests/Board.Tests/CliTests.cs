@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.7.2", result.Stdout.Trim());
+        Assert.Equal("0.7.3", result.Stdout.Trim());
     }
 
     [Fact]
@@ -373,9 +373,9 @@ public class CliTests
         Assert.Contains("KAIZEN.IO", help.Stdout);
         Assert.Contains("© 2026 Kaizenio, Inc.", help.Stdout);
         Assert.Contains("never types into an agent pane", help.Stdout);
-        Assert.Contains("0.7.2", help.Stdout);
+        Assert.Contains("0.7.3", help.Stdout);
         var helpLines = help.Stdout.Replace("\r", "").Split('\n');
-        Assert.StartsWith(" AGENT BOARD 0.7.2", helpLines[0]);
+        Assert.StartsWith(" AGENT BOARD 0.7.3", helpLines[0]);
         Assert.Equal("", helpLines[1].Trim());
         Assert.StartsWith("  ", helpLines[2]);
 
@@ -727,6 +727,26 @@ public class CliTests
         var ids = doc.RootElement.GetProperty("sessions").EnumerateArray().Select(s => s.GetProperty("sessionId").GetString()).ToList();
         Assert.Contains("mcp-1", ids);
         Assert.Contains("codex-a", ids);
+    }
+
+    [Theory]
+    [InlineData("?,esc")]
+    [InlineData("enter,esc")]
+    [InlineData("v,enter,esc,v")]
+    [InlineData("l,esc")]
+    public void Leaving_help_details_list_or_the_picker_shows_every_card_again(string keys)
+    {
+        using var home = new TempHome();
+        for (var i = 1; i <= 9; i++)
+            Emit(home, "{\"sessionId\":\"s" + i + "\",\"eventId\":\"e" + i + "\",\"kind\":\"check_in\",\"data\":{\"task\":\"Task " + i + "\",\"name\":\"Agent " + i + "\",\"client\":\"grok\"}}");
+        var env = Panes(home);
+        var plain = Run("ui-capture", home.BoardHome, env: env).Stdout.Count(c => c is '└' or '┗');
+        Assert.True(plain >= 9);
+
+        env["BOARD_UI_KEYS"] = keys;
+        var back = Run("ui-capture", home.BoardHome, env: env);
+        Assert.Equal(0, back.ExitCode);
+        Assert.Equal(plain, back.Stdout.Count(c => c is '└' or '┗'));
     }
 
     [Fact]

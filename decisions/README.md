@@ -44,3 +44,4 @@ Architecture and product decisions for Agent Board, one file each.
 | [ADR-0030](0030-setup-stable-homebrew-path.md) | Setup writes the stable Homebrew link | Accepted | 2026-12-20 |
 | [ADR-0031](0031-question-tools.md) | A question tool shows QUESTION until the operator answers | Accepted | 2026-12-20 |
 | [ADR-0032](0032-grok-owns-its-mcp-session.md) | A Grok agent owns its MCP session | Accepted | 2026-12-20 |
+| [ADR-0033](0033-screen-identity.md) | Each screen has its own layout identity | Accepted | 2026-12-20 |
