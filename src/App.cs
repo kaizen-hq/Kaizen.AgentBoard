@@ -1,9 +1,11 @@
 using System.Diagnostics;
+using System.Text;
 
 internal static class BoardApp
 {
     public static async Task<int> RunAsync(string[] args)
     {
+        UseUtf8Stdio();
         try
         {
             if (args.Length == 0)
@@ -109,6 +111,15 @@ internal static class BoardApp
     {
         Console.WriteLine(BoardVersion.Value);
         return 0;
+    }
+
+    // Windows encodes a redirected console as the OEM code page and replaces
+    // every glyph outside that page with '?'. Pipes and the dashboard stay UTF-8.
+    static void UseUtf8Stdio()
+    {
+        var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        try { Console.InputEncoding = utf8; } catch (Exception) { }
+        try { Console.OutputEncoding = utf8; } catch (Exception) { }
     }
 
     static int Unknown(string command)

@@ -29,6 +29,13 @@ the operator asks.
   needs its own Hex1b runtime files. Those files are unverified.
 - This Mac cannot publish or test a Windows build. Native AOT needs a
   native Windows runner.
+- The operator continued this plan on a Windows 11 x64 machine, build
+  10.0.26300, in Windows Terminal 1.25.3131.0.
+- `dotnet --version` in this repo prints 11.0.101. The 11.0.100-rc SDK
+  remains installed and is not selected.
+- Visual Studio Community 2026 18.11.4 is installed. The C++ toolset
+  and the Windows SDK are not.
+- `HOME` is unset. Grok, Claude, and Codex profile directories exist.
 
 ## Support model
 
@@ -232,17 +239,130 @@ Do not mark Windows Terminal navigation as supported until a live
 check proves discovery, match, focus, stale decline, and ambiguous
 choice.
 
-## Suggested order
+## Tactics
 
-1. Get a Windows machine or runner with the pinned SDK.
-2. Publish `board.exe` and open the dashboard in Windows Terminal.
-3. Fix store ACL, home-directory lookup, and setup paths.
-4. Apply client setup and prove reporting plus hooks.
-5. Run the test suite on Windows.
-6. Ship the Windows zip on a GitHub release.
-7. Investigate Windows Terminal discovery and a stable pane identity.
-8. Add jump only if that identity can be verified. Otherwise keep
-   manual navigation and record the limit.
+Recorded December 20, 2026, on the Windows machine in Current state.
+Do these in order. Bump the version with the first product change,
+after the suite has been run.
+
+### 1. Make the repo build
+
+- SDK 11.0.101 is installed. `dotnet --version` prints 11.0.101.
+  Leave `global.json` on that pin.
+- The C++ toolset is still missing. Add the Desktop development with
+  C++ workload to Visual Studio Community 2026, including MSVC and the
+  Windows SDK. `vswhere` finds no instance with
+  `Microsoft.VisualStudio.Component.VC.Tools.x86.x64`, and
+  `Windows Kits\10\Include` is absent.
+
+### 2. Run the suite before any publish
+
+`dotnet test tests/Board.Tests/Board.Tests.csproj` is the cheapest
+proof. One assertion is already skipped on Windows: the Unix file mode
+on the NDJSON file. Fix only the failures that run shows.
+
+Done on December 20, 2026. The first Windows run failed 10 tests.
+Redirected stdout used the OEM code page and replaced glyphs such as
+`×`, `·`, `●`, `▸`, and `↳` with `?`. `board run` was tested with
+`/bin/sh`, which this machine does not have. Board now writes UTF-8 on
+stdin and stdout. The test reads those pipes as UTF-8. On Windows the
+exit-status test runs `cmd.exe /c exit 7`. The click capture looked for
+`3  ` and, at version 0.7.3, hit the version in the header. It now
+looks for ` 3  `.
+
+The suite passed 61 tests on this Windows machine. The same 61 passed
+in `mcr.microsoft.com/dotnet/sdk:11.0` (SDK 11.0.101) from a clean copy
+of the tree. Ubuntu WSL has SDK 8.0.108, so it cannot run this pin.
+
+### 3. Publish `board.exe` on this x64 machine
+
+```
+dotnet publish board.cs -r win-x64 -o artifacts/win-x64
+```
+
+Copy that folder outside the repo and run `board.exe --version`,
+`--help`, and `list`. Run it with stdout redirected and confirm it
+prints a snapshot and exits.
+
+Write down every file beside `board.exe`. Hex1b's publish tests name
+`conpty.dll`, `hex1bpty.exe`, and `OpenConsole.exe` for `win-x64`.
+Trust the directory listing from this publish.
+
+### 4. Open the dashboard in this Terminal
+
+Run the published exe in a Windows Terminal tab. Check keys, mouse,
+resize, color, and the splash. Terminal 1.25 has the Kitty keyboard
+protocol. If the logo image does not draw, keep the text fallback and
+record that limit.
+
+Leave the cell shape at 2.0 until a live read returns pixel width and
+height. The console font API is the read to try. `TerminalCell`
+returns false on Windows and keeps the default.
+
+### 5. Close the three code gaps a live check will hit
+
+Do these after the dashboard opens, and only where the check fails.
+
+**Store ACL.** `BoardStore.Restrict` returns immediately on Windows.
+Set an owner-only DACL on new store files and directories: the current
+user, inheritance removed. Prove it with `icacls` on
+`%LOCALAPPDATA%\board`. The exclusive append is already
+`FileShare.None`. The concurrent-emit test is the lock proof. Change
+the lock only if a line tears.
+
+**Setup paths.** `Setup` and `SessionNames.Home` already use the user
+profile when `HOME` is empty. Confirm with `board setup grok` as a
+preview. Hook commands are written as `{exe} hook grok` with no
+quotes, so a path that contains a space will split. Quote the
+executable, then preview again against a folder whose path contains a
+space.
+
+**Ended processes.** Claude liveness already uses
+`Process.GetProcessById`. Prove a dead pid is treated as ended after
+the grace period. Leave the rule as it is.
+
+### 6. Clients, preview first
+
+`board setup grok`, then Claude, then Codex. Preview writes nothing.
+Apply only when the operator asks, and point the command at the
+published `board.exe`. Start a new client process and confirm a live
+card, then check-in, status, question, approval, ready, and idle.
+Confirm a hook failure still lets the client continue.
+
+### 7. Zip it
+
+Add a Windows pack script next to `scripts/pack-osx-arm64.sh`. Ship
+`board-<version>-win-x64.zip` containing `board.exe` and the Hex1b
+files from the publish, plus `SHA256SUMS`. Document a PATH install and
+the SmartScreen prompt for an unsigned zip. Leave winget, Scoop, and
+code signing.
+
+Append a Windows section to `docs/verification.md`: this build,
+Terminal 1.25.3131.0, SDK 11.0.101, and each check that ran. Keep the
+Mac section.
+
+### 8. Jump last, and only if a pane id survives
+
+`wt` can focus a tab by index and move focus by direction. Those
+indexes change when tabs or panes change, so they are not a saved
+destination. `WT_SESSION` in this Terminal is the window. Every pane
+in the window shares it, and it lasts only while that window stays
+open. This shell also has `WT_PROFILE_ID`. It does not name a pane.
+
+Probe in this order, on this 1.25 build:
+
+- The UI Automation tree of `WindowsTerminal.exe`, looking for a tab
+  and pane id that is still the same pane after Board restarts.
+- Any per-pane environment variable.
+
+Microsoft's Intelligent Terminal fork has a COM `ListPanes` /
+`FocusPane` API. This machine runs Windows Terminal, so that API is a
+different host.
+
+If neither probe names a live pane, Windows Terminal stays on manual
+navigation. The dashboard, cards, jump keys, and picker still ship,
+with a hint to switch by hand. `docs/verification.md` records that
+limit. That outcome still finishes this plan.
 
 ## Done when
 

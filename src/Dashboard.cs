@@ -104,7 +104,8 @@ internal static partial class Dashboard
         {
             using var before = auto.CreateSnapshot();
             var beforeText = before.GetScreenText();
-            if (FindText(beforeText, $"{SlotTitle(clickSlot)}  ") is { } point)
+            // A leading space keeps " 3  " from matching a version such as "0.7.3  " in the header.
+            if (FindText(beforeText, $" {SlotTitle(clickSlot)}  ") is { } point)
                 await auto.ClickAtAsync(point.X + 1, point.Y + 2, MouseButton.Left);
             await auto.WaitUntilTextAsync($"▸ {SlotTitle(clickSlot)}", TimeSpan.FromSeconds(2));
         }

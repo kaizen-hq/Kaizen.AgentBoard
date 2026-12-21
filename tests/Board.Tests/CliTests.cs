@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using Xunit;
 
@@ -22,7 +23,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.7.8", result.Stdout.Trim());
+        Assert.Equal("0.7.9", result.Stdout.Trim());
     }
 
     [Fact]
@@ -373,9 +374,9 @@ public class CliTests
         Assert.Contains("KAIZEN.IO", help.Stdout);
         Assert.Contains("© 2026 Kaizenio, Inc.", help.Stdout);
         Assert.Contains("never types into an agent pane", help.Stdout);
-        Assert.Contains("0.7.8", help.Stdout);
+        Assert.Contains("0.7.9", help.Stdout);
         var helpLines = help.Stdout.Replace("\r", "").Split('\n');
-        Assert.StartsWith(" AGENT BOARD 0.7.8", helpLines[0]);
+        Assert.StartsWith(" AGENT BOARD 0.7.9", helpLines[0]);
         Assert.Equal("", helpLines[1].Trim());
         Assert.StartsWith("  ", helpLines[2]);
 
@@ -464,7 +465,10 @@ public class CliTests
     public void Run_preserves_child_exit_status()
     {
         using var home = new TempHome();
-        var result = Run("run -- /bin/sh -c \"exit 7\"", home.BoardHome);
+        var command = OperatingSystem.IsWindows()
+            ? "run -- cmd.exe /c exit 7"
+            : "run -- /bin/sh -c \"exit 7\"";
+        var result = Run(command, home.BoardHome);
         Assert.Equal(7, result.ExitCode);
     }
 
@@ -1465,6 +1469,8 @@ public class CliTests
 
     static CliResult Emit(TempHome home, string json) => Run("emit", home.BoardHome, stdin: json);
 
+    static readonly Encoding Utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
     static CliResult Run(string args, string? boardHome = null, string? stdin = null, string? home = null, Dictionary<string, string>? env = null, bool noBuild = false)
     {
         var psi = new ProcessStartInfo
@@ -1473,7 +1479,10 @@ public class CliTests
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            UseShellExecute = false
+            UseShellExecute = false,
+            StandardInputEncoding = Utf8,
+            StandardOutputEncoding = Utf8,
+            StandardErrorEncoding = Utf8
         };
         psi.ArgumentList.Add("run");
         if (noBuild)
