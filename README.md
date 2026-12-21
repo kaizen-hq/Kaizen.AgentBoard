@@ -75,11 +75,37 @@ interactive use. See [verification](docs/verification.md).
 
 ## Run
 
+From a source checkout, `board.cs` is the program.
+
+On macOS:
+
 ```sh
+dotnet board.cs
 dotnet board.cs -- --help
 ./board.cs --help
+```
+
+On Windows, from the repo root in PowerShell:
+
+```powershell
+dotnet board.cs
+dotnet board.cs -- --help
+dotnet board.cs -- --version
+dotnet board.cs -- list
+```
+
+`dotnet board.cs` with no arguments opens the dashboard. It stays open
+only while the terminal is attached. A pipe or a redirect prints a
+snapshot and exits.
+
+An installed Mac release is on `PATH`:
+
+```sh
 board --help
 ```
+
+Windows has no published `board.exe` yet, so run `dotnet board.cs` from
+this repo.
 
 Set `BOARD_HOME` to an absolute path to isolate the local store.
 
