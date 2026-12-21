@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.6.8", result.Stdout.Trim());
+        Assert.Equal("0.6.9", result.Stdout.Trim());
     }
 
     [Fact]
@@ -613,6 +613,48 @@ public class CliTests
             Assert.DoesNotContain("Choose a Ghostty pane", capture.Stdout);
             Assert.Contains("[J] jump", capture.Stdout);
         }
+    }
+
+    static void Hook(TempHome home, string client, string json) =>
+        Assert.Equal(0, Run("hook " + client, home.BoardHome, stdin: json).ExitCode);
+
+    [Fact]
+    public void Codex_async_question_tool_shows_question_until_the_answer_starts_a_turn()
+    {
+        using var home = new TempHome();
+        Hook(home, "codex", """{"hook_event_name":"UserPromptSubmit","session_id":"cx","turn_id":"t1","cwd":"/tmp"}""");
+        Hook(home, "codex", """{"hook_event_name":"PreToolUse","session_id":"cx","turn_id":"t1","tool_name":"request_user_input_async","tool_use_id":"call_q1","tool_input":{"questions":[{"id":"pick","header":"Pick","question":"Option A or option B?","options":[{"label":"A"},{"label":"B"}]}]}}""");
+        Assert.Equal("question", State(home));
+        Assert.Contains("Option A or option B?", Run("list", home.BoardHome).Stdout);
+
+        // The async tool returns at once, and Codex waits with other tools.
+        Hook(home, "codex", """{"hook_event_name":"PostToolUse","session_id":"cx","turn_id":"t1","tool_name":"request_user_input_async","tool_use_id":"call_q1"}""");
+        Hook(home, "codex", """{"hook_event_name":"PreToolUse","session_id":"cx","turn_id":"t1","tool_name":"clocksleep","tool_use_id":"call_s1"}""");
+        Assert.Equal("question", State(home));
+
+        Hook(home, "codex", """{"hook_event_name":"UserPromptSubmit","session_id":"cx","turn_id":"t2","cwd":"/tmp"}""");
+        Assert.Equal("working", State(home));
+    }
+
+    [Fact]
+    public void Permission_request_for_a_question_tool_shows_question_not_approval()
+    {
+        using var home = new TempHome();
+        Hook(home, "codex", """{"hook_event_name":"UserPromptSubmit","session_id":"cx","turn_id":"t1","cwd":"/tmp"}""");
+        Hook(home, "codex", """{"hook_event_name":"PermissionRequest","session_id":"cx","turn_id":"t1","tool_name":"request_user_input","tool_input":{"questions":[{"question":"Ship it?"}]}}""");
+        Assert.Equal("question", State(home));
+        Assert.Contains("Ship it?", Run("list", home.BoardHome).Stdout);
+    }
+
+    [Fact]
+    public void Claude_ask_user_question_shows_question_until_the_tool_returns()
+    {
+        using var home = new TempHome();
+        Hook(home, "claude", """{"hook_event_name":"UserPromptSubmit","session_id":"cl","prompt_id":"p1","cwd":"/tmp"}""");
+        Hook(home, "claude", """{"hook_event_name":"PreToolUse","session_id":"cl","tool_name":"AskUserQuestion","tool_use_id":"toolu_q","tool_input":{"questions":[{"question":"Which file?","header":"File","options":[]}]}}""");
+        Assert.Equal("question", State(home));
+        Hook(home, "claude", """{"hook_event_name":"PostToolUse","session_id":"cl","tool_name":"AskUserQuestion","tool_use_id":"toolu_q"}""");
+        Assert.Equal("working", State(home));
     }
 
     [Fact]

@@ -180,6 +180,8 @@ internal static class Replay
                 if (!string.IsNullOrWhiteSpace(d.TurnId))
                     session.CurrentTurnId = d.TurnId;
                 ResumeWork(session);
+                // The operator's answer to a question tool arrives as the next prompt.
+                EndToolQuestions(session);
                 foreach (var request in session.Requests.Where(r => r.Blocking && !r.Earlier))
                     request.Earlier = true;
                 break;
@@ -207,6 +209,20 @@ internal static class Replay
                 session.Working = false;
                 session.OutcomeAt = ev.At;
                 session.Message = d.Summary ?? d.Message ?? session.Message;
+                break;
+            case "tool.started" when IsQuestionTool(d.ToolName):
+                ResumeWork(session);
+                ClearAnonymousPermissions(session);
+                AskToolQuestion(session, d, ev.At);
+                break;
+            case "tool.finished" when IsQuestionTool(d.ToolName):
+                ClearPermission(session, d.ToolUseId, d.ToolName);
+                // A synchronous question tool returns with the answer; the async one returns at once.
+                if (!d.ToolName!.EndsWith("_async", StringComparison.Ordinal))
+                    EndToolQuestions(session);
+                break;
+            case "permission.pending" when IsQuestionTool(d.ToolName):
+                AskToolQuestion(session, d, ev.At);
                 break;
             case "tool.started":
                 ResumeWork(session);
@@ -421,6 +437,27 @@ internal static class Replay
         session.Completed = false;
         session.Failed = false;
         session.Message = null;
+    }
+
+    const string ToolQuestionId = "tool-question";
+
+    // Codex asks with request_user_input or request_user_input_async; Claude asks with AskUserQuestion.
+    public static bool IsQuestionTool(string? name) =>
+        name is not null
+        && (name.Contains("request_user_input", StringComparison.Ordinal) || name == "AskUserQuestion");
+
+    static void AskToolQuestion(SessionState session, BoardEventData d, DateTimeOffset at) =>
+        UpsertRequest(session, new BoardEventData
+        {
+            RequestId = ToolQuestionId,
+            Question = string.IsNullOrWhiteSpace(d.Question) ? "Answer the question in the terminal" : d.Question,
+            Blocking = false
+        }, at);
+
+    static void EndToolQuestions(SessionState session)
+    {
+        foreach (var request in session.Requests.Where(r => r.RequestId == ToolQuestionId))
+            request.Earlier = true;
     }
 
     static void ResumeWork(SessionState session)

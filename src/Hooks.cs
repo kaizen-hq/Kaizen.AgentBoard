@@ -78,6 +78,9 @@ internal static class Hooks
             Message = Str(root, "message")
         };
 
+        if (Replay.IsQuestionTool(data.ToolName) && root.TryGetProperty("tool_input", out var input))
+            data.Question = FirstQuestion(input);
+
         if (!string.IsNullOrWhiteSpace(data.AgentId) && data.AgentId != sessionId)
         {
             data.ParentSessionId ??= sessionId;
@@ -239,6 +242,31 @@ internal static class Hooks
         }
 
         return Environment.GetEnvironmentVariable("BOARD_SESSION_ID");
+    }
+
+    // The first "question" text anywhere in a question tool's input, for example questions[0].question.
+    static string? FirstQuestion(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Object)
+        {
+            if (Str(value, "question") is { Length: > 0 } text)
+                return text;
+            foreach (var property in value.EnumerateObject())
+            {
+                if (FirstQuestion(property.Value) is { } found)
+                    return found;
+            }
+        }
+        else if (value.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in value.EnumerateArray())
+            {
+                if (FirstQuestion(item) is { } found)
+                    return found;
+            }
+        }
+
+        return null;
     }
 
     static string? Str(JsonElement root, string name)

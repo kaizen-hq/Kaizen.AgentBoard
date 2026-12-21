@@ -42,3 +42,4 @@ Architecture and product decisions for Agent Board, one file each.
 | [ADR-0028](0028-cmux-deferred.md) | cmux acceptance waits for the cmux adapter | Accepted | 2026-12-20 |
 | [ADR-0029](0029-subagents-have-no-pane.md) | A subagent card shows its parent, and J and L do nothing on it | Accepted | 2026-12-20 |
 | [ADR-0030](0030-setup-stable-homebrew-path.md) | Setup writes the stable Homebrew link | Accepted | 2026-12-20 |
+| [ADR-0031](0031-question-tools.md) | A question tool shows QUESTION until the operator answers | Accepted | 2026-12-20 |

@@ -115,6 +115,13 @@ below. Keep the underlying work, requests and outcome available in Details.
 | Discovered process without a report | DETECTED | Other Sessions |
 | Open session with no other current state, or ready for more than 5 minutes | IDLE | Other Sessions |
 
+A question tool is a question, not an approval: Codex `request_user_input`
+and `request_user_input_async`, and Claude `AskUserQuestion`. When the
+tool starts, or when a permission request names it, the card shows
+QUESTION with the first question text from the tool input. The answer
+clears it: the next prompt for Codex, or the end of the synchronous tool
+([ADR-0031](decisions/0031-question-tools.md)).
+
 In stable mode, the default, each session stays in its slot and its card
 or row shows the state. In missions mode, show **Needs You** first,
 followed by **Working**, **Ready for Review** and **Other Sessions**.
