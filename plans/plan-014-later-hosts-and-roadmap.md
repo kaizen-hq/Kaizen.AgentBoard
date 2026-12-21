@@ -37,6 +37,8 @@ ambiguous or stale.
   between panes. The unresolved work is mapping a Board session to the correct
   live tab/pane reliably; do not assume that a pane index remains stable. See
   [Windows Terminal command-line arguments](https://learn.microsoft.com/en-us/windows/terminal/command-line-arguments).
+  [Plan 021](plan-021-windows-and-windows-terminal.md) lists the Windows and
+  Windows Terminal needs in detail.
 - **VS Code:** Add setup for its MCP configuration and verify that separate
   agent chats receive stable session IDs. VS Code agent mode supports MCP.
   MCP reporting can be the first slice; automatic lifecycle events and a jump

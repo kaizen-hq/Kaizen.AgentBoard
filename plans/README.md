@@ -34,6 +34,7 @@ Work in this repo is tracked as numbered plans. Numbers only go up.
 | [plan-018](plan-018-card-grid.md) | Card grid | Done |
 | [plan-019](plan-019-grid-fits-first.md) | Grid fits first | Done |
 | [plan-020](plan-020-agent-connection-exploration.md) | Explore agent connection capabilities | Draft |
+| [plan-021](plan-021-windows-and-windows-terminal.md) | Windows and Windows Terminal | Draft |
 
 ## Suggested order
 
