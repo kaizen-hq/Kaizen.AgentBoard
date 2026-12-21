@@ -30,8 +30,11 @@ Start or resume the client in a new process to load the changes.
 | Client | Hooks | MCP |
 | --- | --- | --- |
 | Grok Build | `~/.grok/hooks/board.json` | `~/.grok/config.toml` |
-| Claude Code | `~/.claude/settings.json` | `~/.claude/settings.json` |
+| Claude Code | `~/.claude/settings.json` | `~/.claude.json` (user scope, as `claude mcp add --scope user` writes it) |
 | Codex CLI | `~/.codex/hooks.json` | `~/.codex/config.toml` |
+
+Claude Code ignores an `mcpServers` entry in `~/.claude/settings.json`.
+Setup removes the Board entry that earlier versions wrote there.
 
 `HOME` selects the home directory when it is set. Tests use that to keep
 setup away from the real user profile.

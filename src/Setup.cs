@@ -28,15 +28,18 @@ internal static class Setup
             home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return client switch
         {
-            "claude" => SetupClaude(Path.Combine(home, ".claude", "settings.json"), exe, apply),
+            "claude" => SetupClaude(Path.Combine(home, ".claude", "settings.json"), Path.Combine(home, ".claude.json"), exe, apply),
             "grok" => SetupGrok(Path.Combine(home, ".grok", "hooks", "board.json"), Path.Combine(home, ".grok", "config.toml"), exe, apply),
             _ => SetupCodex(Path.Combine(home, ".codex", "hooks.json"), Path.Combine(home, ".codex", "config.toml"), exe, apply)
         };
     }
 
-    static int SetupClaude(string settingsPath, string exe, bool apply)
+    // Claude Code reads hooks from ~/.claude/settings.json but user MCP servers only from ~/.claude.json,
+    // the file that `claude mcp add --scope user` writes. An mcpServers entry in settings.json is ignored.
+    static int SetupClaude(string settingsPath, string userConfigPath, string exe, bool apply)
     {
         Console.WriteLine($"Claude settings: {settingsPath}");
+        Console.WriteLine($"Claude user config: {userConfigPath}");
         Console.WriteLine($"Hook command: {exe} hook claude");
         Console.WriteLine($"MCP command: {exe} mcp");
         if (!apply)
@@ -51,16 +54,28 @@ internal static class Setup
         foreach (var eventName in HookEvents)
             AddHook(hooks, eventName, $"{exe} hook claude", "claude");
 
-        var mcp = root["mcpServers"] as JsonObject ?? new JsonObject();
-        root["mcpServers"] = mcp;
-        mcp["board"] = new JsonObject
+        // Earlier versions wrote the server here, where Claude Code never reads it.
+        if (root["mcpServers"] is JsonObject stale)
         {
-            ["command"] = exe,
-            ["args"] = new JsonArray("mcp")
-        };
+            stale.Remove("board");
+            if (stale.Count == 0)
+                root.Remove("mcpServers");
+        }
 
         WriteJson(settingsPath, root);
-        Console.WriteLine("Wrote Claude settings. Start a new Claude process to load them.");
+
+        var user = ReadJsonObject(userConfigPath);
+        var mcp = user["mcpServers"] as JsonObject ?? new JsonObject();
+        user["mcpServers"] = mcp;
+        mcp["board"] = new JsonObject
+        {
+            ["type"] = "stdio",
+            ["command"] = exe,
+            ["args"] = new JsonArray("mcp"),
+            ["env"] = new JsonObject()
+        };
+        WriteJson(userConfigPath, user);
+        Console.WriteLine("Wrote Claude settings and the user MCP server. Start a new Claude process to load them.");
         return 0;
     }
 
@@ -180,7 +195,12 @@ internal static class Setup
     static void WriteJson(string path, JsonObject root)
     {
         BoardStore.EnsureDir(Path.GetDirectoryName(path)!);
-        BoardStore.WriteAtomic(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        // Relaxed escaping keeps characters such as < > & ' and non-ASCII text as they were written.
+        BoardStore.WriteAtomic(path, root.ToJsonString(new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        }));
     }
 
     static void UpsertTomlMcp(string path, string exe)

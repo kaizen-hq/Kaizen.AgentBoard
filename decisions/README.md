@@ -45,3 +45,4 @@ Architecture and product decisions for Agent Board, one file each.
 | [ADR-0031](0031-question-tools.md) | A question tool shows QUESTION until the operator answers | Accepted | 2026-12-20 |
 | [ADR-0032](0032-grok-owns-its-mcp-session.md) | A Grok agent owns its MCP session | Accepted | 2026-12-20 |
 | [ADR-0033](0033-screen-identity.md) | Each screen has its own layout identity | Accepted | 2026-12-20 |
+| [ADR-0034](0034-claude-mcp-user-config.md) | Claude setup writes the MCP server to ~/.claude.json | Accepted | 2026-12-20 |

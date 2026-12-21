@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.7.3", result.Stdout.Trim());
+        Assert.Equal("0.7.4", result.Stdout.Trim());
     }
 
     [Fact]
@@ -373,9 +373,9 @@ public class CliTests
         Assert.Contains("KAIZEN.IO", help.Stdout);
         Assert.Contains("© 2026 Kaizenio, Inc.", help.Stdout);
         Assert.Contains("never types into an agent pane", help.Stdout);
-        Assert.Contains("0.7.3", help.Stdout);
+        Assert.Contains("0.7.4", help.Stdout);
         var helpLines = help.Stdout.Replace("\r", "").Split('\n');
-        Assert.StartsWith(" AGENT BOARD 0.7.3", helpLines[0]);
+        Assert.StartsWith(" AGENT BOARD 0.7.4", helpLines[0]);
         Assert.Equal("", helpLines[1].Trim());
         Assert.StartsWith("  ", helpLines[2]);
 
@@ -1163,6 +1163,48 @@ public class CliTests
         Assert.Contains("keep-me", text);
         Assert.Contains("other-server", text);
         Assert.Equal(firstCount, Count(text, "hook claude"));
+    }
+
+    [Fact]
+    public void Claude_setup_registers_the_mcp_server_where_claude_code_reads_it()
+    {
+        using var home = new TempHome();
+        var settings = Path.Combine(home.Home, ".claude", "settings.json");
+        var user = Path.Combine(home.Home, ".claude.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+        // An earlier Board wrote its server into settings.json, where Claude Code ignores it.
+        File.WriteAllText(settings, """{"mcpServers":{"board":{"command":"old-board","args":["mcp"]}}}""");
+        File.WriteAllText(user, """
+            {
+              "numStartups": 20,
+              "tipsHistory": { "note": "<keep> & café" },
+              "mcpServers": { "other": { "type": "stdio", "command": "other-server", "args": [] } },
+              "projects": { "/tmp/x": { "allowedTools": [] } }
+            }
+            """);
+
+        var preview = Run("setup claude", home.BoardHome, home: home.Home);
+        Assert.Equal(0, preview.ExitCode);
+        Assert.Contains(user, preview.Stdout);
+        Assert.DoesNotContain("\"board\"", File.ReadAllText(user));
+
+        for (var i = 0; i < 2; i++)
+            Assert.Equal(0, Run("setup claude --apply", home.BoardHome, home: home.Home).ExitCode);
+
+        using var doc = JsonDocument.Parse(File.ReadAllText(user));
+        var servers = doc.RootElement.GetProperty("mcpServers");
+        Assert.Equal("stdio", servers.GetProperty("board").GetProperty("type").GetString());
+        Assert.Equal("mcp", servers.GetProperty("board").GetProperty("args")[0].GetString());
+        Assert.Equal("other-server", servers.GetProperty("other").GetProperty("command").GetString());
+        Assert.Equal(20, doc.RootElement.GetProperty("numStartups").GetInt32());
+        Assert.True(doc.RootElement.GetProperty("projects").TryGetProperty("/tmp/x", out _));
+        // Text stays as written: no \u003C or \u00E9 escapes.
+        Assert.Contains("<keep> & café", File.ReadAllText(user));
+
+        var settingsText = File.ReadAllText(settings);
+        Assert.DoesNotContain("old-board", settingsText);
+        Assert.DoesNotContain("mcpServers", settingsText);
+        Assert.Contains("hook claude", settingsText);
     }
 
     [Fact]

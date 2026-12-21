@@ -266,7 +266,11 @@ included, use manual navigation.
   Only `--apply` writes the changes. Use the published executable's absolute
   path. For a Homebrew install, use the stable link in the prefix's
   `bin` folder, not the versioned `Cellar` path that an upgrade deletes
-  ([ADR-0030](decisions/0030-setup-stable-homebrew-path.md)). Preserve unrelated settings, existing handlers, permissions and
+  ([ADR-0030](decisions/0030-setup-stable-homebrew-path.md)).
+  For Claude Code, write the hooks to `~/.claude/settings.json` and the
+  MCP server to `~/.claude.json` at user scope, and remove the Board
+  entry from `mcpServers` in `settings.json`
+  ([ADR-0034](decisions/0034-claude-mcp-user-config.md)). Preserve unrelated settings, existing handlers, permissions and
   hook trust. Repeating the same setup must avoid duplicate entries.
 - Stop on conflicting or invalid configuration, unsafe file replacement
   or a detected concurrent edit. If a later write fails, restore earlier
