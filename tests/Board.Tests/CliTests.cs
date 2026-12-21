@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.7.1", result.Stdout.Trim());
+        Assert.Equal("0.7.2", result.Stdout.Trim());
     }
 
     [Fact]
@@ -373,10 +373,11 @@ public class CliTests
         Assert.Contains("KAIZEN.IO", help.Stdout);
         Assert.Contains("© 2026 Kaizenio, Inc.", help.Stdout);
         Assert.Contains("never types into an agent pane", help.Stdout);
-        Assert.Contains("0.7.1", help.Stdout);
+        Assert.Contains("0.7.2", help.Stdout);
         var helpLines = help.Stdout.Replace("\r", "").Split('\n');
-        Assert.Equal("", helpLines[0].Trim());
-        Assert.StartsWith("  ", helpLines[1]);
+        Assert.StartsWith(" AGENT BOARD 0.7.2", helpLines[0]);
+        Assert.Equal("", helpLines[1].Trim());
+        Assert.StartsWith("  ", helpLines[2]);
 
         var helpEsc = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string>
         {

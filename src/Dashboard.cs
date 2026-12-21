@@ -963,34 +963,37 @@ internal static partial class Dashboard
 
     static Hex1bWidget BuildHelp(RootContext ctx, DashState state)
     {
-        return ctx.Padding(2, 1, ctx.VStack(v =>
+        return ctx.VStack(v =>
         [
             HelpHeader(v),
-            HelpLogo(v, state),
-            v.Text("Watch Grok, Claude, and Codex from one terminal."),
-            v.Text("Board never types into an agent pane."),
-            v.Text(""),
-            v.Text("States"),
-            v.Text("  ! BLOCKED, QUESTION, APPROVAL, FAILED"),
-            v.Text("  ● WORKING"),
-            v.Text("  ✓ READY for five minutes, then IDLE"),
-            v.Text("  · EMPTY"),
-            v.Text(""),
-            v.Text("Slots"),
-            v.Text("  A live session keeps its slot. An ended session frees it."),
-            v.Text("  Select with 1-9, 0 for 10, - for 11, and = for 12."),
-            v.Text("  A thirteenth live session waits in OVERFLOW."),
-            v.Text(""),
-            v.Text("Keys"),
-            v.Text("  Arrows and slot keys select. Enter opens Details."),
-            v.Text("  Click, J, or Space jumps. L links a Ghostty pane and leaves focus here."),
-            v.Text("  P places or swaps. D defrags. V cards/list. M stable/missions."),
-            v.Text("  G changes the card grid: auto, or 1, 2, 3, 4, 6, 12 columns. Shift+G goes back."),
-            v.Text("  ? help. Esc closes help or Details. Q quit."),
-            v.Text(""),
-            v.Text("© 2026 Kaizenio, Inc."),
-            v.Text("Esc close   Q quit")
-        ])).InputBindings(b =>
+            v.Padding(2, 1, v.VStack(body =>
+            [
+                HelpLogo(body, state),
+                body.Text("Watch Grok, Claude, and Codex from one terminal."),
+                body.Text("Board never types into an agent pane."),
+                body.Text(""),
+                body.Text("States"),
+                body.Text("  ! BLOCKED, QUESTION, APPROVAL, FAILED"),
+                body.Text("  ● WORKING"),
+                body.Text("  ✓ READY for five minutes, then IDLE"),
+                body.Text("  · EMPTY"),
+                body.Text(""),
+                body.Text("Slots"),
+                body.Text("  A live session keeps its slot. An ended session frees it."),
+                body.Text("  Select with 1-9, 0 for 10, - for 11, and = for 12."),
+                body.Text("  A thirteenth live session waits in OVERFLOW."),
+                body.Text(""),
+                body.Text("Keys"),
+                body.Text("  Arrows and slot keys select. Enter opens Details."),
+                body.Text("  Click, J, or Space jumps. L links a Ghostty pane and leaves focus here."),
+                body.Text("  P places or swaps. D defrags. V cards/list. M stable/missions."),
+                body.Text("  G changes the card grid: auto, or 1, 2, 3, 4, 6, 12 columns. Shift+G goes back."),
+                body.Text("  ? help. Esc closes help or Details. Q quit."),
+                body.Text(""),
+                body.Text("© 2026 Kaizenio, Inc."),
+                body.Text("Esc close   Q quit")
+            ]))
+        ]).InputBindings(b =>
         {
             BindLetter(b, Hex1bKey.Q, c => c.RequestStop(), "Quit");
             BindHelp(b, state);
