@@ -173,6 +173,12 @@ approvals for a turn when it ends, and all approvals when the session
 closes. A tool denial or failure updates the message. It does not by
 itself fail the task or resolve an explicit question.
 
+A Codex approval that Codex's auto-review ("Approve for me") decides
+stays APPROVAL and purple. Its card adds a robot mark, 🤖, to the title
+and shows "🤖 auto-review" on its state line, when every open approval on
+the card is auto-reviewed
+([ADR-0037](decisions/0037-codex-auto-review-mark.md)).
+
 Changing the current task or checking in with a task after an outcome
 resets the old progress and message. A late stop for another identified
 turn cannot stop the current turn. Closing a session preserves outstanding
@@ -295,7 +301,10 @@ included, use manual navigation.
 - Keep only recognized fields. Sanitize display text. Discard raw hook
   payloads, prompts, tool inputs and outputs. Never read terminal contents
   or conversation transcripts, or accept a destination or command from
-  a report. Use live titles and inferred conversation names only in memory.
+  a report. One exception: for a Codex approval, read only the turn's
+  `approvals_reviewer` from the conversation file and store only whether
+  the approval is auto-reviewed
+  ([ADR-0037](decisions/0037-codex-auto-review-mark.md)). Use live titles and inferred conversation names only in memory.
   Never copy them into events, saved bindings or shell snapshots.
 - Treat the store as private to one operating-system user. Other processes
   running as that user can read or change it. Agents and scripts must

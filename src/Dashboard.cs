@@ -627,7 +627,7 @@ internal static partial class Dashboard
     {
         var label = Replay.PrimaryLabel(session);
         var color = StateColor(label);
-        var title = CardTitle(session.Slot, label, selected, size.Width);
+        var title = CardTitle(session.Slot, label, selected, size.Width, Replay.AutoReviewed(session) ? " " + AutoReviewMark : "");
         return ctx.ThemePanel(
             theme =>
             {
@@ -646,7 +646,9 @@ internal static partial class Dashboard
                 var now = Wrap(Replay.NowLine(session), inner);
                 Hex1bWidget meter = label == "WORKING"
                     ? card.HStack(h => [h.Spinner(), h.Text(" working")])
-                    : card.Text($"{StateMark(label)} {label.ToLowerInvariant()}");
+                    : card.Text(Replay.AutoReviewed(session)
+                        ? $"{StateMark(label)} {label.ToLowerInvariant()}  {AutoReviewMark} auto-review"
+                        : $"{StateMark(label)} {label.ToLowerInvariant()}");
 
                 var nowText = now.Count > 0 ? now[0] : "";
                 var sub = Replay.IsSubagent(session);
@@ -1285,17 +1287,17 @@ internal static partial class Dashboard
 
     // The full title, or a shorter one for a narrow card: first without the slot key hint,
     // then with the state symbol only. Each keeps at least one border cell on both sides.
-    static string CardTitle(int slot, string label, bool selected, int width = MinCardWidth)
+    static string CardTitle(int slot, string label, bool selected, int width = MinCardWidth, string extra = "")
     {
         var mark = selected ? "▸" : " ";
         var room = width - 4;
-        var full = $" {mark} {SlotTitle(slot)}  {StateMark(label)} {label} ";
+        var full = $" {mark} {SlotTitle(slot)}  {StateMark(label)} {label}{extra} ";
         if (full.Length <= room)
             return full;
-        var noKey = $" {mark} {slot}  {StateMark(label)} {label} ";
+        var noKey = $" {mark} {slot}  {StateMark(label)} {label}{extra} ";
         if (noKey.Length <= room)
             return noKey;
-        return $" {mark} {slot} {StateMark(label)} ";
+        return $" {mark} {slot} {StateMark(label)}{extra} ";
     }
 
     static string SlotTitle(int slot) => slot switch
@@ -1305,6 +1307,9 @@ internal static partial class Dashboard
         12 => "12 [=]",
         _ => slot.ToString()
     };
+
+    // Marks an approval that Codex's auto-review decides; the card stays purple.
+    const string AutoReviewMark = "🤖";
 
     static string StateMark(string label) => label switch
     {

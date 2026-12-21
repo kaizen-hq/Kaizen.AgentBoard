@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.7.7", result.Stdout.Trim());
+        Assert.Equal("0.7.8", result.Stdout.Trim());
     }
 
     [Fact]
@@ -373,9 +373,9 @@ public class CliTests
         Assert.Contains("KAIZEN.IO", help.Stdout);
         Assert.Contains("© 2026 Kaizenio, Inc.", help.Stdout);
         Assert.Contains("never types into an agent pane", help.Stdout);
-        Assert.Contains("0.7.7", help.Stdout);
+        Assert.Contains("0.7.8", help.Stdout);
         var helpLines = help.Stdout.Replace("\r", "").Split('\n');
-        Assert.StartsWith(" AGENT BOARD 0.7.7", helpLines[0]);
+        Assert.StartsWith(" AGENT BOARD 0.7.8", helpLines[0]);
         Assert.Equal("", helpLines[1].Trim());
         Assert.StartsWith("  ", helpLines[2]);
 
@@ -646,6 +646,41 @@ public class CliTests
 
         Hook(home, "codex", """{"hook_event_name":"UserPromptSubmit","session_id":"cx","turn_id":"t2","cwd":"/tmp"}""");
         Assert.Equal("working", State(home));
+    }
+
+    [Fact]
+    public void Codex_auto_review_approval_stays_purple_with_a_robot_mark()
+    {
+        using var home = new TempHome();
+        var transcript = Path.Combine(home.Home, "rollout.jsonl");
+        var secret = "PRIVATE-PROMPT-TEXT";
+        File.WriteAllLines(transcript,
+        [
+            """{"type":"session_meta","payload":{"id":"cx"}}""",
+            """{"type":"turn_context","payload":{"turn_id":"t1","approvals_reviewer":"user","approval_policy":"on-request"}}""",
+            "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"content\":\"" + secret + new string('x', 400_000) + "\"}}",
+            """{"type":"turn_context","payload":{"turn_id":"t2","approvals_reviewer":"auto_review","approval_policy":"on-request"}}""",
+            "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"content\":\"" + secret + "\"}}"
+        ]);
+        var path = transcript.Replace("\\", "\\\\");
+
+        Hook(home, "codex", $$"""{"hook_event_name":"UserPromptSubmit","session_id":"cx","turn_id":"t2","cwd":"/tmp"}""");
+        Hook(home, "codex", $$$"""{"hook_event_name":"PermissionRequest","session_id":"cx","turn_id":"t2","tool_name":"Bash","transcript_path":"{{{path}}}","tool_input":{"command":"make test"}}""");
+        Assert.Equal("approval", State(home));
+        var capture = Run("ui-capture", home.BoardHome);
+        Assert.Contains("APPROVAL 🤖", capture.Stdout);
+        Assert.Contains("🤖 auto-review", capture.Stdout);
+
+        // A user-reviewed turn earlier in the same file gets no mark, even past a large message.
+        Hook(home, "codex", $$$"""{"hook_event_name":"PermissionRequest","session_id":"cy","turn_id":"t1","tool_name":"Bash","transcript_path":"{{{path}}}","tool_input":{"command":"ls"}}""");
+        var store = string.Join("\n", Directory.GetFiles(Path.Combine(home.BoardHome, "events")).Select(File.ReadAllText));
+        Assert.Contains("\"autoReview\":true", store);
+        Assert.Contains("\"autoReview\":false", store);
+        Assert.DoesNotContain(secret, store);
+
+        // Without a readable transcript the approval is purple with no mark.
+        Hook(home, "codex", """{"hook_event_name":"PermissionRequest","session_id":"cz","turn_id":"t9","tool_name":"Bash","transcript_path":"/nope/rollout.jsonl"}""");
+        Assert.Contains("\"sessionId\":\"cz\"", string.Join("\n", Directory.GetFiles(Path.Combine(home.BoardHome, "events")).Select(File.ReadAllText)));
     }
 
     [Fact]

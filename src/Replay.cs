@@ -15,6 +15,7 @@ internal sealed class PermissionWait
     public string? TurnId { get; set; }
     public string Message { get; set; } = "";
     public DateTimeOffset At { get; set; }
+    public bool AutoReview { get; set; }
 }
 
 internal sealed class SessionState
@@ -244,7 +245,8 @@ internal static class Replay
                     ToolName = d.ToolName,
                     TurnId = d.TurnId ?? session.CurrentTurnId,
                     Message = d.Message ?? d.ToolName ?? "Permission needed",
-                    At = ev.At
+                    At = ev.At,
+                    AutoReview = d.AutoReview == true
                 });
                 break;
             case "notification":
@@ -299,6 +301,10 @@ internal static class Replay
         var label = PrimaryLabel(session);
         return label == "READY" ? "review" : label.ToLowerInvariant();
     }
+
+    // Every open approval is one that Codex's auto-review decides, so the card can say so.
+    public static bool AutoReviewed(SessionState session) =>
+        PrimaryLabel(session) == "APPROVAL" && session.Permissions.All(p => p.AutoReview);
 
     public static bool IsLive(SessionState session) => PrimaryLabel(session) != "ENDED";
 

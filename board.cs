@@ -11,6 +11,7 @@
 #:package Tomlyn@2.11.6
 #:package Microsoft.Extensions.Hosting@11.0.0
 #:include src/App.cs
+#:include src/CodexTurnSettings.cs
 #:include src/Dashboard.cs
 #:include src/Doctor.cs
 #:include src/Hooks.cs

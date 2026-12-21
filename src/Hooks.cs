@@ -107,6 +107,9 @@ internal static class Hooks
         if (kind is null)
             return null;
 
+        if (client == "codex" && kind == "permission.pending")
+            data.AutoReview = CodexTurnSettings.AutoReview(Str(root, "transcript_path"), data.TurnId);
+
         if (kind == "notification" && string.IsNullOrWhiteSpace(data.Message))
             data.Message = data.NotificationType ?? "Notification";
 
