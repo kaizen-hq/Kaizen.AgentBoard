@@ -85,6 +85,10 @@ internal static class Doctor
                     problems.Add($"{config.Client} {config.Kind} calls {exe}, which does not exist. Run: board setup {config.Client} --apply");
             }
 
+            var hookCommands = commands.Where(c => c.EndsWith(" hook " + config.Client, StringComparison.Ordinal)).ToList();
+            if (config.Kind == "hooks" && hookCommands.Count > 1)
+                problems.Add($"{config.Client} has {hookCommands.Count} different Board hooks, so each event runs {hookCommands.Count} Board programs. Run: board setup {config.Client} --apply");
+
             if (config.Kind == "hooks" && config.Client == "claude" && commands.Any(c => c.EndsWith(" mcp", StringComparison.Ordinal)))
                 problems.Add("~/.claude/settings.json has an old Board MCP entry that Claude Code ignores. Run: board setup claude --apply");
             if (config.Kind == "mcp" && config.Client == "claude" && commands.Count == 0)
@@ -93,7 +97,7 @@ internal static class Doctor
 
         report.AppendLine();
         report.AppendLine("== board processes");
-        var processes = BoardProcesses();
+        var processes = BoardProcesses(problems);
         report.Append(processes.Length == 0 ? "(none)\n" : processes);
         report.AppendLine();
 
@@ -102,6 +106,7 @@ internal static class Doctor
         report.AppendLine($"sessions: {view.Sessions.Count}, live: {Replay.Live(view.Sessions).Count}");
         foreach (var diagnostic in view.Diagnostics)
             report.AppendLine($"diagnostic: {diagnostic}");
+        SilentHooks(store.Root, problems, report);
         report.AppendLine();
 
         report.AppendLine("== problems");
@@ -191,7 +196,7 @@ internal static class Doctor
         return output is null ? "not found" : output.Split('\n')[0].Trim();
     }
 
-    static string BoardProcesses()
+    static string BoardProcesses(List<string> problems)
     {
         var ps = Capture("ps", ["-axo", "pid=,ppid=,lstart=,command="]);
         if (ps is null)
@@ -211,12 +216,89 @@ internal static class Doctor
             if (!Regex.IsMatch(line, @"board (mcp|hook)\b") || line.Contains("doctor", StringComparison.Ordinal))
                 continue;
             result.AppendLine(line);
-            var parts = line.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length >= 2 && byPid.TryGetValue(parts[1], out var parent))
+            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            byPid.TryGetValue(parts.Length >= 2 ? parts[1] : "", out var parent);
+            if (parent is not null)
                 result.AppendLine($"  parent: {Shorten(parent)}");
+
+            // pid, ppid, five lstart words, then the program path.
+            if (parts.Length > 7 && parts[7].StartsWith('/') && !File.Exists(parts[7]))
+            {
+                result.AppendLine($"  MISSING program: {parts[7]}");
+                problems.Add($"Process {parts[0]} runs {parts[7]}, which no longer exists. The client that started it still uses an old Board path, "
+                    + "and its hooks fail without an error. " + RestartAdvice(parent));
+            }
         }
 
         return result.ToString();
+    }
+
+    static string RestartAdvice(string? parent)
+    {
+        if (parent is null)
+            return "Restart the client.";
+        if (parent.Contains("codex app-server", StringComparison.Ordinal))
+            return "Quit the Codex sessions, then run: pkill -f 'codex app-server'. Then start Codex again.";
+        if (parent.Contains("codex", StringComparison.Ordinal))
+            return "Restart that Codex session.";
+        if (parent.Contains("grok", StringComparison.Ordinal))
+            return "Restart that Grok session.";
+        if (parent.Contains("claude", StringComparison.Ordinal))
+            return "Restart that Claude session.";
+        return "Restart the client that started it.";
+    }
+
+    // A client whose agents still send MCP reports long after its last hook event has hooks that fail.
+    static void SilentHooks(string root, List<string> problems, StringBuilder report)
+    {
+        var events = Path.Combine(root, "events");
+        if (!Directory.Exists(events))
+            return;
+        var lastHook = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        var lastMcp = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        foreach (var file in Directory.EnumerateFiles(events, "*.ndjson"))
+        {
+            string? client = null;
+            DateTimeOffset? hook = null, mcp = null;
+            foreach (var line in File.ReadLines(file))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    var root2 = doc.RootElement;
+                    if (!root2.TryGetProperty("via", out var via) || !root2.TryGetProperty("at", out var at) || !at.TryGetDateTimeOffset(out var time))
+                        continue;
+                    var name = via.GetString() ?? "";
+                    if (name.StartsWith("hook:", StringComparison.Ordinal))
+                    {
+                        client = name[5..];
+                        hook = hook is null || time > hook ? time : hook;
+                    }
+                    else if (name == "mcp")
+                        mcp = mcp is null || time > mcp ? time : mcp;
+                }
+                catch (JsonException)
+                {
+                }
+            }
+
+            if (client is null || hook is null)
+                continue;
+            if (!lastHook.TryGetValue(client, out var h) || hook > h)
+                lastHook[client] = hook.Value;
+            if (mcp is not null && (!lastMcp.TryGetValue(client, out var m) || mcp > m))
+                lastMcp[client] = mcp.Value;
+        }
+
+        foreach (var (client, hook) in lastHook.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            var mcp = lastMcp.GetValueOrDefault(client);
+            report.AppendLine($"{client}: last hook event {hook.ToLocalTime():yyyy-MM-dd HH:mm}, last MCP report from a hooked session {(mcp == default ? "none" : mcp.ToLocalTime().ToString("yyyy-MM-dd HH:mm"))}");
+            if (mcp - hook > TimeSpan.FromMinutes(30))
+                problems.Add($"{client} hooks have not reported since {hook.ToLocalTime():yyyy-MM-dd HH:mm}, but {client} agents sent MCP reports until {mcp.ToLocalTime():yyyy-MM-dd HH:mm}. "
+                    + $"Their cards show a stale state. Run: board setup {client} --apply, then restart {client}"
+                    + (client == "codex" ? " (quit the sessions, then run: pkill -f 'codex app-server')." : "."));
+        }
     }
 
     static string Shorten(string text) => text.Length > 200 ? text[..200] + "…" : text;

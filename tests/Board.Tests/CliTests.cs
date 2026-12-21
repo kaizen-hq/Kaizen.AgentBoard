@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.7.5", result.Stdout.Trim());
+        Assert.Equal("0.7.6", result.Stdout.Trim());
     }
 
     [Fact]
@@ -373,9 +373,9 @@ public class CliTests
         Assert.Contains("KAIZEN.IO", help.Stdout);
         Assert.Contains("© 2026 Kaizenio, Inc.", help.Stdout);
         Assert.Contains("never types into an agent pane", help.Stdout);
-        Assert.Contains("0.7.5", help.Stdout);
+        Assert.Contains("0.7.6", help.Stdout);
         var helpLines = help.Stdout.Replace("\r", "").Split('\n');
-        Assert.StartsWith(" AGENT BOARD 0.7.5", helpLines[0]);
+        Assert.StartsWith(" AGENT BOARD 0.7.6", helpLines[0]);
         Assert.Equal("", helpLines[1].Trim());
         Assert.StartsWith("  ", helpLines[2]);
 
@@ -1205,6 +1205,60 @@ public class CliTests
         Assert.DoesNotContain("old-board", settingsText);
         Assert.DoesNotContain("mcpServers", settingsText);
         Assert.Contains("hook claude", settingsText);
+    }
+
+    [Fact]
+    public void Setup_again_repairs_old_and_duplicate_board_hooks()
+    {
+        using var home = new TempHome();
+        var hooksPath = Path.Combine(home.Home, ".codex", "hooks.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(hooksPath)!);
+        File.WriteAllText(hooksPath, """
+            {"hooks":{"Stop":[
+              {"hooks":[{"type":"command","command":"/opt/homebrew/Cellar/board/0.6.3/bin/board hook codex"}]},
+              {"hooks":[{"type":"command","command":"/Users/x/agent-board/artifacts/osx-arm64/board hook codex"},{"type":"command","command":"keep-me"}]}
+            ]}}
+            """);
+
+        var before = Run("doctor --out " + Path.Combine(home.Home, "d1.zip"), home.BoardHome, home: home.Home);
+        Assert.Contains("codex has 2 different Board hooks", before.Stdout);
+
+        var setup = Run("setup codex --apply", home.BoardHome, home: home.Home, env: new() { ["BOARD_SETUP_EXE"] = "/opt/homebrew/bin/board" });
+        Assert.Equal(0, setup.ExitCode);
+        Assert.Contains("pkill -f 'codex app-server'", setup.Stdout);
+
+        var text = File.ReadAllText(hooksPath);
+        Assert.DoesNotContain("Cellar", text);
+        Assert.DoesNotContain("agent-board", text);
+        Assert.Contains("keep-me", text);
+        using var doc = JsonDocument.Parse(text);
+        var stop = doc.RootElement.GetProperty("hooks").GetProperty("Stop");
+        var commands = stop.EnumerateArray().SelectMany(g => g.GetProperty("hooks").EnumerateArray()).Select(h => h.GetProperty("command").GetString()).ToList();
+        Assert.Equal(1, commands.Count(c => c!.EndsWith(" hook codex", StringComparison.Ordinal)));
+        Assert.Contains("/opt/homebrew/bin/board hook codex", commands);
+
+        var after = Run("doctor --out " + Path.Combine(home.Home, "d2.zip"), home.BoardHome, home: home.Home);
+        Assert.DoesNotContain("different Board hooks", after.Stdout);
+    }
+
+    [Fact]
+    public void Doctor_reports_hooks_that_stopped_while_mcp_reports_continue()
+    {
+        using var home = new TempHome();
+        var start = DateTimeOffset.UtcNow.AddHours(-3);
+        var events = Path.Combine(home.BoardHome, "events");
+        Directory.CreateDirectory(events);
+        File.WriteAllLines(Path.Combine(events, "c.ndjson"),
+        [
+            $$$"""{"v":1,"sessionId":"c","eventId":"c1","at":"{{{start:O}}}","via":"hook:codex","kind":"turn.started","data":{"client":"codex","turnId":"t1"}}""",
+            $$$"""{"v":1,"sessionId":"c","eventId":"c2","at":"{{{start.AddMinutes(1):O}}}","via":"hook:codex","kind":"tool.started","data":{"client":"codex","turnId":"t1","toolName":"Bash"}}""",
+            $$$"""{"v":1,"sessionId":"c","eventId":"c3","at":"{{{start.AddHours(2):O}}}","via":"mcp","kind":"update_status","data":{"message":"still going"}}"""
+        ]);
+
+        var result = Run("doctor --out " + Path.Combine(home.Home, "d.zip"), home.BoardHome, home: home.Home);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("codex hooks have not reported since", result.Stdout);
+        Assert.Contains("pkill -f 'codex app-server'", result.Stdout);
     }
 
     [Fact]

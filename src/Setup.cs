@@ -140,7 +140,7 @@ internal static class Setup
         BoardStore.EnsureDir(Path.GetDirectoryName(hooksPath)!);
         BoardStore.WriteAtomic(hooksPath, hookRoot.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         UpsertTomlMcp(configPath, exe);
-        Console.WriteLine("Wrote Codex hooks and MCP config. Start a new Codex process to load them.");
+        Console.WriteLine("Wrote Codex hooks and MCP config. Running Codex processes keep the old config: quit the Codex sessions, run pkill -f 'codex app-server', then start Codex again.");
         return 0;
     }
 
@@ -151,27 +151,40 @@ internal static class Setup
         "Notification", "SubagentStart", "SubagentStop"
     ];
 
+    // Keep exactly one Board hook for the client on this event. Any other Board hook command, such as an
+    // old Homebrew Cellar path or a second build, is removed, so running setup again repairs the config.
     static void AddHook(JsonObject hooks, string eventName, string command, string client)
     {
         var groups = hooks[eventName] as JsonArray ?? new JsonArray();
         hooks[eventName] = groups;
         var suffix = " hook " + client;
-        foreach (var group in groups.OfType<JsonObject>())
+        var kept = false;
+        foreach (var group in groups.OfType<JsonObject>().ToList())
         {
             if (group["hooks"] is not JsonArray inner)
                 continue;
-            foreach (var hook in inner.OfType<JsonObject>())
+            foreach (var hook in inner.OfType<JsonObject>().ToList())
             {
                 var existing = hook["command"]?.GetValue<string>();
-                if (existing == command)
-                    return;
-                if (existing is not null && existing.EndsWith(suffix, StringComparison.Ordinal))
+                if (existing is null || (existing != command && !existing.EndsWith(suffix, StringComparison.Ordinal)))
+                    continue;
+                if (!kept)
                 {
                     hook["command"] = command;
-                    return;
+                    kept = true;
+                }
+                else
+                {
+                    inner.Remove(hook);
                 }
             }
+
+            if (inner.Count == 0)
+                groups.Remove(group);
         }
+
+        if (kept)
+            return;
 
         var newHook = new JsonObject
         {

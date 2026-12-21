@@ -272,6 +272,10 @@ included, use manual navigation.
   entry from `mcpServers` in `settings.json`
   ([ADR-0034](decisions/0034-claude-mcp-user-config.md)). Preserve unrelated settings, existing handlers, permissions and
   hook trust. Repeating the same setup must avoid duplicate entries.
+  Setup keeps exactly one Board hook for each client event, and replaces
+  or removes any other Board hook command, so running setup again
+  repairs an old path or a second build
+  ([ADR-0036](decisions/0036-doctor-checks-and-setup-repair.md)).
 - Stop on conflicting or invalid configuration, unsafe file replacement
   or a detected concurrent edit. If a later write fails, restore earlier
   writes where safe. Report any file that needs manual recovery.
@@ -304,6 +308,11 @@ included, use manual navigation.
   each marked when its executable is missing. It never copies a whole
   client config file, because those can hold keys or account data
   ([ADR-0035](decisions/0035-doctor-package.md)).
+  Doctor reports as problems, each with the command that fixes it: more
+  than one Board hook for a client, a running `board` process whose
+  program file is gone, and a client whose agents send MCP reports more
+  than 30 minutes after its last hook event
+  ([ADR-0036](decisions/0036-doctor-checks-and-setup-repair.md)).
 
 ## 7. Build and support boundaries
 
