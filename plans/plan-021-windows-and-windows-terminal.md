@@ -229,11 +229,10 @@ A subagent still has no pane of its own
 
 ### Manual fallback
 
-If discovery or focus is not safe, Windows Terminal still gets:
-
-- the live dashboard
-- cards, jump keys, and the picker
-- a clear hint to switch to the agent pane by hand
+If discovery or focus is not safe, Windows Terminal still gets the
+live dashboard and the cards. **J**, **L**, and Space are Ghostty
+keys. When Ghostty is not the host, the board does not bind them,
+does not show them in the footer, and a click only selects the card.
 
 Do not mark Windows Terminal navigation as supported until a live
 check proves discovery, match, focus, stale decline, and ambiguous
@@ -360,9 +359,9 @@ Microsoft's Intelligent Terminal fork has a COM `ListPanes` /
 different host.
 
 If neither probe names a live pane, Windows Terminal stays on manual
-navigation. The dashboard, cards, jump keys, and picker still ship,
-with a hint to switch by hand. `docs/verification.md` records that
-limit. That outcome still finishes this plan.
+navigation. The dashboard and the cards still ship. **J** and **L**
+stay hidden until a pane host exists. `docs/verification.md` records
+that limit. That outcome still finishes this plan.
 
 ## Done when
 

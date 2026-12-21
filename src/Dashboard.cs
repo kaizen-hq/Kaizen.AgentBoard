@@ -121,7 +121,7 @@ internal static partial class Dashboard
             await auto.KeyAsync(Hex1bKey.P);
             await auto.WaitUntilTextAsync("place in slot", TimeSpan.FromSeconds(2));
             await auto.EscapeAsync();
-            await auto.WaitUntilTextAsync("[J] jump", TimeSpan.FromSeconds(2));
+            await auto.WaitUntilTextAsync("[?] help", TimeSpan.FromSeconds(2));
         }
 
         if (int.TryParse(Environment.GetEnvironmentVariable("BOARD_UI_GRID_KEYS"), out var gridKeys))
@@ -956,19 +956,25 @@ internal static partial class Dashboard
         BindLetter(b, Hex1bKey.M, () => state.Stable = !state.Stable, "Mode");
         b.Key(Hex1bKey.G).Global().Action(() => state.Columns = NextGrid(state.Columns, 1), "Grid");
         b.Shift().Key(Hex1bKey.G).Global().Action(() => state.Columns = NextGrid(state.Columns, -1), "Grid");
-        BindLetter(b, Hex1bKey.J, () => JumpSelected(state, selected), "Jump");
-        b.Key(Hex1bKey.Spacebar).Global().Action(() => JumpSelected(state, selected), "Jump");
+        if (Navigation.HasGhostty)
+        {
+            BindLetter(b, Hex1bKey.J, () => JumpSelected(state, selected), "Jump");
+            b.Key(Hex1bKey.Spacebar).Global().Action(() => JumpSelected(state, selected), "Jump");
+        }
         BindLetter(b, Hex1bKey.D, () => new BoardStore().Defrag(), "Defrag");
         BindLetter(b, Hex1bKey.P, () =>
         {
             if (!string.IsNullOrWhiteSpace(state.SelectedSessionId))
                 state.Moving = true;
         }, "Place");
-        BindLetter(b, Hex1bKey.L, () =>
+        if (Navigation.HasGhostty)
         {
-            if (Replay.HasOwnPane(selected))
-                OpenPicker(state, selected, focus: false);
-        }, "Link");
+            BindLetter(b, Hex1bKey.L, () =>
+            {
+                if (Replay.HasOwnPane(selected))
+                    OpenPicker(state, selected, focus: false);
+            }, "Link");
+        }
         BindHelp(b, state);
     }
 
@@ -1025,7 +1031,9 @@ internal static partial class Dashboard
                 body.Text(""),
                 body.Text("Keys"),
                 body.Text("  Arrows and slot keys select. Enter opens Details."),
-                body.Text("  Click, J, or Space jumps. L links a Ghostty pane and leaves focus here."),
+                body.Text(Navigation.HasGhostty
+                    ? "  Click, J, or Space jumps. L links a Ghostty pane and leaves focus here."
+                    : "  Click selects a card."),
                 body.Text("  P places or swaps. D defrags. V cards/list. M stable/missions."),
                 body.Text("  G changes the card grid: auto, or 1, 2, 3, 4, 6, 12 columns. Shift+G goes back."),
                 body.Text("  ? help. Esc closes help or Details. Q quit."),
@@ -1094,7 +1102,7 @@ internal static partial class Dashboard
         }
 
         SelectSlot(sessions, state, slot);
-        if (session is not null)
+        if (session is not null && Navigation.HasGhostty)
             JumpSelected(state, session);
     }
 
@@ -1114,7 +1122,8 @@ internal static partial class Dashboard
             state.SelectedSessionId = session.SessionId;
         }
 
-        JumpSelected(state, session);
+        if (Navigation.HasGhostty)
+            JumpSelected(state, session);
     }
 
     static void JumpSelected(DashState state, SessionState? selected)
@@ -1234,10 +1243,20 @@ internal static partial class Dashboard
         return StretchHint(HintItems(state), width);
     }
 
-    static string[] HintItems(DashState state) =>
-        state.Moving
-            ? ["place in slot", "[1-9]", "[0]", "[-]", "[=]", "[Esc] cancel"]
-            : ["[↑↓←→][1-9 0-=] select", "[J] jump", "[↵] open", "[V] view", "[M] mode", "[G] grid", "[P] place", "[D] defrag", "[L] link", "[?] help", "[Q] quit"];
+    static string[] HintItems(DashState state)
+    {
+        if (state.Moving)
+            return ["place in slot", "[1-9]", "[0]", "[-]", "[=]", "[Esc] cancel"];
+
+        var items = new List<string> { "[↑↓←→][1-9 0-=] select" };
+        if (Navigation.HasGhostty)
+            items.Add("[J] jump");
+        items.AddRange(["[↵] open", "[V] view", "[M] mode", "[G] grid", "[P] place", "[D] defrag"]);
+        if (Navigation.HasGhostty)
+            items.Add("[L] link");
+        items.AddRange(["[?] help", "[Q] quit"]);
+        return items.ToArray();
+    }
 
     static string[] StretchHint(string[] items, int width)
     {

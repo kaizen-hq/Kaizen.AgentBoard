@@ -23,7 +23,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.7.9", result.Stdout.Trim());
+        Assert.Equal("0.8.0", result.Stdout.Trim());
     }
 
     [Fact]
@@ -341,7 +341,7 @@ public class CliTests
         Assert.Contains("WORKING", capture.Stdout);
         Assert.Contains("EMPTY", capture.Stdout);
         Assert.Contains("cards · stable", capture.Stdout);
-        Assert.Contains("[J] jump", capture.Stdout);
+        AssertJumpKeys(capture.Stdout, offered: OperatingSystem.IsMacOS());
         Assert.Contains("[?] help", capture.Stdout);
         Assert.DoesNotContain("K·", capture.Stdout);
         Assert.Contains("10 [0]", capture.Stdout);
@@ -362,7 +362,7 @@ public class CliTests
 
         var place = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_PLACE_ESC"] = "1" });
         Assert.Equal(0, place.ExitCode);
-        Assert.Contains("[J] jump", place.Stdout);
+        AssertJumpKeys(place.Stdout, offered: OperatingSystem.IsMacOS());
         Assert.DoesNotContain("place in slot", place.Stdout);
 
         var down = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_DOWN"] = "1" });
@@ -374,9 +374,9 @@ public class CliTests
         Assert.Contains("KAIZEN.IO", help.Stdout);
         Assert.Contains("© 2026 Kaizenio, Inc.", help.Stdout);
         Assert.Contains("never types into an agent pane", help.Stdout);
-        Assert.Contains("0.7.9", help.Stdout);
+        Assert.Contains("0.8.0", help.Stdout);
         var helpLines = help.Stdout.Replace("\r", "").Split('\n');
-        Assert.StartsWith(" AGENT BOARD 0.7.9", helpLines[0]);
+        Assert.StartsWith(" AGENT BOARD 0.8.0", helpLines[0]);
         Assert.Equal("", helpLines[1].Trim());
         Assert.StartsWith("  ", helpLines[2]);
 
@@ -391,7 +391,7 @@ public class CliTests
 
         var narrow = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_WIDTH"] = "70" });
         Assert.Equal(0, narrow.ExitCode);
-        Assert.Contains("[J] jump", narrow.Stdout);
+        AssertJumpKeys(narrow.Stdout, offered: OperatingSystem.IsMacOS());
         Assert.Contains("[Q] quit", narrow.Stdout);
         Assert.Contains("[?] help", narrow.Stdout);
 
@@ -629,6 +629,40 @@ public class CliTests
             Assert.DoesNotContain("Choose a Ghostty pane", capture.Stdout);
             Assert.Contains("[J] jump", capture.Stdout);
         }
+    }
+
+    [Fact]
+    public void Without_ghostty_J_does_not_open_the_pane_picker()
+    {
+        if (OperatingSystem.IsMacOS())
+            return;
+
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"a","eventId":"a1","kind":"check_in","data":{"task":"watch","name":"Grok Diesel","client":"grok"}}""");
+        var env = new Dictionary<string, string> { ["BOARD_UI_JUMP"] = "none" };
+        var capture = Run("ui-capture", home.BoardHome, env: env);
+        Assert.Equal(0, capture.ExitCode);
+        Assert.DoesNotContain("Choose a Ghostty pane", capture.Stdout);
+        Assert.DoesNotContain("[J] jump", capture.Stdout);
+        Assert.DoesNotContain("[L] link", capture.Stdout);
+        Assert.Contains("Grok Diesel", capture.Stdout);
+
+        var help = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string> { ["BOARD_UI_HELP"] = "1" });
+        Assert.Contains("Click selects a card.", help.Stdout);
+        Assert.DoesNotContain("Ghostty", help.Stdout);
+    }
+
+    static void AssertJumpKeys(string stdout, bool offered)
+    {
+        if (offered)
+        {
+            Assert.Contains("[J] jump", stdout);
+            Assert.Contains("[L] link", stdout);
+            return;
+        }
+
+        Assert.DoesNotContain("[J] jump", stdout);
+        Assert.DoesNotContain("[L] link", stdout);
     }
 
     static void Hook(TempHome home, string client, string json) =>

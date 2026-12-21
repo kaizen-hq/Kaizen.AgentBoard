@@ -22,6 +22,11 @@ internal sealed class DetectedPane
 
 internal static class Navigation
 {
+    // J and L talk to Ghostty. A pane file stands in for Ghostty in tests.
+    public static bool HasGhostty =>
+        Environment.GetEnvironmentVariable("BOARD_PANES_FILE") is { Length: > 0 }
+        || OperatingSystem.IsMacOS();
+
     public static List<DetectedPane> Discover()
     {
         // Tests and live checks can supply panes in the osascript line format instead of asking Ghostty.
