@@ -40,6 +40,32 @@ The zip includes the Hex1b library and the Homebrew libraries that this
 build links. macOS may block an unsigned download. If it does, allow
 `board` in Privacy & Security.
 
+## Install a Windows release
+
+The Windows release is for 64-bit Windows.
+
+1. Download `board-0.8.0-win-x64.zip` and `SHA256SUMS` from the GitHub release.
+2. Check the zip. `SHA256SUMS` holds the lowercase SHA256 and the file name:
+
+```powershell
+Get-FileHash .\board-0.8.0-win-x64.zip -Algorithm SHA256
+```
+
+3. Unzip it. Keep every file from the zip in the same folder: `board.exe`, `conpty.dll`, `hex1bpty.exe`, and `OpenConsole.exe`.
+4. Put that folder on `PATH`, or call `board.exe` by its full path.
+5. Run `board.exe --version`. It prints `0.8.0`.
+6. Preview client setup, then apply it:
+
+```powershell
+board.exe setup grok
+board.exe setup grok --apply
+```
+
+Use `claude` or `codex` in place of `grok` for those clients. Setup writes
+the absolute path of this `board.exe`. See [setup](docs/setup.md).
+
+Windows may show a SmartScreen prompt because the zip is unsigned.
+
 ## Version
 
 The version is in [VERSION](VERSION). It stays below 1.0.0 until the
@@ -104,8 +130,9 @@ An installed Mac release is on `PATH`:
 board --help
 ```
 
-Windows has no published `board.exe` yet, so run `dotnet board.cs` from
-this repo.
+An installed Windows release is `board.exe` from the zip above. From a
+source checkout, `dotnet board.cs` is the way to run it before that zip
+is installed.
 
 Set `BOARD_HOME` to an absolute path to isolate the local store.
 
