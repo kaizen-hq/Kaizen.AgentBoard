@@ -389,21 +389,65 @@ internal static class Replay
         PairUnmatchedMcp(events);
     }
 
+    // An MCP report goes to the agent whose board-tool hook ran within 2 seconds of it. Grok starts one
+    // `board mcp` process for each Grok process: the agent and its subagents. So when the clear matches
+    // of an MCP session all belong to one Grok agent's family, that agent owns the session. Its reports
+    // that match several agents go to the candidate in that family, and reports with no hook nearby go to
+    // the owner. Codex shares one MCP process across threads, so a Codex agent never owns an MCP session.
     static void PairUnmatchedMcp(List<BoardEvent> events)
     {
         var hooks = events.Where(IsBoardToolHook).ToList();
         if (hooks.Count == 0)
             return;
 
-        foreach (var ev in events.Where(e => e.Via == "mcp"))
+        var parentOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        var grok = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var ev in events)
         {
-            var matches = hooks
-                .Where(h => Math.Abs((h.At - ev.At).TotalSeconds) <= 2)
-                .Select(h => h.SessionId)
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
+            if (ev.Via == "hook:grok")
+                grok.Add(ev.SessionId);
+            if (!string.IsNullOrWhiteSpace(ev.Data.ParentSessionId) && ev.Data.ParentSessionId != ev.SessionId)
+                parentOf[ev.SessionId] = ev.Data.ParentSessionId;
+        }
+
+        string Root(string session)
+        {
+            for (var depth = 0; depth < 16 && parentOf.TryGetValue(session, out var parent); depth++)
+                session = parent;
+            return session;
+        }
+
+        var reports = events.Where(e => e.Via == "mcp").ToList();
+        var candidates = reports.Select(ev => hooks
+            .Where(h => Math.Abs((h.At - ev.At).TotalSeconds) <= 2)
+            .Select(h => h.SessionId)
+            .Distinct(StringComparer.Ordinal)
+            .ToList()).ToList();
+
+        var owners = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var group in reports.Select((ev, i) => (ev.SessionId, Matches: candidates[i]))
+                     .Where(x => x.Matches.Count == 1)
+                     .GroupBy(x => x.SessionId, StringComparer.Ordinal))
+        {
+            var roots = group.Select(x => Root(x.Matches[0])).Distinct(StringComparer.Ordinal).ToList();
+            if (roots.Count == 1 && grok.Contains(roots[0]))
+                owners[group.Key] = roots[0];
+        }
+
+        for (var i = 0; i < reports.Count; i++)
+        {
+            var ev = reports[i];
+            var matches = candidates[i];
             if (matches.Count == 1)
+            {
                 ev.SessionId = matches[0];
+                continue;
+            }
+
+            if (!owners.TryGetValue(ev.SessionId, out var owner))
+                continue;
+            var family = matches.Where(m => Root(m) == owner).ToList();
+            ev.SessionId = family.Count == 1 ? family[0] : owner;
         }
     }
 

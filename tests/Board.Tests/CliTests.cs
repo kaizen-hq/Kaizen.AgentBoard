@@ -22,7 +22,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.7.0", result.Stdout.Trim());
+        Assert.Equal("0.7.1", result.Stdout.Trim());
     }
 
     [Fact]
@@ -373,7 +373,7 @@ public class CliTests
         Assert.Contains("KAIZEN.IO", help.Stdout);
         Assert.Contains("© 2026 Kaizenio, Inc.", help.Stdout);
         Assert.Contains("never types into an agent pane", help.Stdout);
-        Assert.Contains("0.7.0", help.Stdout);
+        Assert.Contains("0.7.1", help.Stdout);
         var helpLines = help.Stdout.Replace("\r", "").Split('\n');
         Assert.Equal("", helpLines[0].Trim());
         Assert.StartsWith("  ", helpLines[1]);
@@ -659,6 +659,73 @@ public class CliTests
         Assert.Equal("question", State(home));
         Hook(home, "claude", """{"hook_event_name":"PostToolUse","session_id":"cl","tool_name":"AskUserQuestion","tool_use_id":"toolu_q"}""");
         Assert.Equal("working", State(home));
+    }
+
+    static void BoardTool(TempHome home, string session, string id, string at, string client = "grok", string? parent = null) =>
+        Emit(home, "{\"sessionId\":\"" + session + "\",\"eventId\":\"" + id + "\",\"at\":\"" + at + "\",\"via\":\"hook:" + client + "\",\"kind\":\"tool.finished\",\"data\":{\"client\":\"" + client + "\",\"toolName\":\"board__complete\""
+            + (parent is null ? "" : ",\"parentSessionId\":\"" + parent + "\"") + "}}");
+
+    static void McpReport(TempHome home, string id, string at, string summary) =>
+        Emit(home, "{\"sessionId\":\"mcp-1\",\"eventId\":\"" + id + "\",\"at\":\"" + at + "\",\"via\":\"mcp\",\"kind\":\"complete\",\"data\":{\"ok\":true,\"summary\":\"" + summary + "\",\"client\":\"mcp\"}}");
+
+    [Fact]
+    public void Mcp_reports_that_match_two_agents_by_time_go_to_the_agent_that_owns_the_mcp_session()
+    {
+        using var home = new TempHome();
+        BoardTool(home, "grok-a", "h1", "2026-12-20T10:00:00Z");
+        McpReport(home, "m1", "2026-12-20T10:00:00.050Z", "first");
+        BoardTool(home, "grok-a", "h2", "2026-12-20T10:01:00Z");
+        McpReport(home, "m2", "2026-12-20T10:01:00.050Z", "second");
+        // Another agent runs a board tool at the same moment: by time alone, this report is ambiguous.
+        BoardTool(home, "grok-a", "h3", "2026-12-20T10:02:00Z");
+        BoardTool(home, "other", "o3", "2026-12-20T10:02:00.500Z");
+        McpReport(home, "m3", "2026-12-20T10:02:00.050Z", "ambiguous");
+        // No hook ran near this report.
+        McpReport(home, "m4", "2026-12-20T10:05:00Z", "no hook nearby");
+
+        var json = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var ids = doc.RootElement.GetProperty("sessions").EnumerateArray().Select(s => s.GetProperty("sessionId").GetString()).ToList();
+        Assert.DoesNotContain("mcp-1", ids);
+        Assert.Equal(2, ids.Count);
+        Assert.Contains("no hook nearby", Run("list", home.BoardHome).Stdout);
+    }
+
+    [Fact]
+    public void Mcp_session_shared_by_an_agent_and_its_subagent_keeps_each_report_with_its_sender()
+    {
+        using var home = new TempHome();
+        BoardTool(home, "parent", "p1", "2026-12-20T10:00:00Z");
+        McpReport(home, "m1", "2026-12-20T10:00:00.050Z", "parent report");
+        BoardTool(home, "child", "c1", "2026-12-20T10:01:00Z", parent: "parent");
+        McpReport(home, "m2", "2026-12-20T10:01:00.050Z", "child report");
+        // The child and an unrelated agent both run a board tool: the child is in the owner's family.
+        BoardTool(home, "child", "c2", "2026-12-20T10:02:00Z", parent: "parent");
+        BoardTool(home, "other", "o2", "2026-12-20T10:02:00.500Z");
+        McpReport(home, "m3", "2026-12-20T10:02:00.050Z", "child again");
+
+        var json = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var sessions = doc.RootElement.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("sessionId").GetString()!, s => s.TryGetProperty("message", out var m) ? m.GetString() ?? "" : "");
+        Assert.DoesNotContain("mcp-1", sessions.Keys);
+        Assert.Equal("parent report", sessions["parent"]);
+        Assert.Equal("child again", sessions["child"]);
+    }
+
+    [Fact]
+    public void Codex_never_owns_an_mcp_session_because_its_mcp_process_serves_several_threads()
+    {
+        using var home = new TempHome();
+        BoardTool(home, "codex-a", "h1", "2026-12-20T10:00:00Z", client: "codex");
+        McpReport(home, "m1", "2026-12-20T10:00:00.050Z", "clear match");
+        McpReport(home, "m2", "2026-12-20T10:05:00Z", "no hook nearby");
+
+        var json = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(json.Stdout);
+        var ids = doc.RootElement.GetProperty("sessions").EnumerateArray().Select(s => s.GetProperty("sessionId").GetString()).ToList();
+        Assert.Contains("mcp-1", ids);
+        Assert.Contains("codex-a", ids);
     }
 
     [Fact]

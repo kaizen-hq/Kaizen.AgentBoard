@@ -81,14 +81,20 @@ A script can report the same facts through `emit`.
 ### Which session owns a report
 
 - Use an opaque session ID for identity. Never combine reporting sessions
-  based on a shared project, label, terminal title or MCP connection.
+  based on a shared project, label, terminal title or MCP connection. One
+  exception: Grok starts one `board mcp` process for each Grok process.
+  When the time-matched reports of an MCP session all belong to one Grok
+  agent or its subagents, that agent owns the MCP session. Its other
+  reports go to the matching family member, or else to the owner
+  ([ADR-0032](decisions/0032-grok-owns-its-mcp-session.md)).
   Assign a slot from 1 to 12 and keep that slot while the session stays
   live, including across reordering, reconnection and Board restarts.
 - Match Codex per-call thread metadata, the Claude Code session ID and
   Grok Build session metadata to their respective hook identities. When
   Grok omits the identity, use the exact Board tool receipt from its hook
-  to associate that call and any resolution. Unmatched calls can appear
-  separately.
+  to associate that call and any resolution. Otherwise, pair an MCP report
+  with the one agent whose Board tool hook ran within 2 seconds of it.
+  Unmatched calls can appear separately.
 - For a generic MCP client, use the explicit fallback session ID, then
   `BOARD_SESSION_ID`, then a new ID for the server process. Independent
   sessions need distinct IDs.
