@@ -36,6 +36,7 @@ Work in this repo is tracked as numbered plans. Numbers only go up.
 | [plan-020](plan-020-agent-connection-exploration.md) | Explore agent connection capabilities | Draft |
 | [plan-021](plan-021-windows-and-windows-terminal.md) | Windows and Windows Terminal | Draft |
 | [plan-022](plan-022-powerful-features-and-shareable-data.md) | Balance powerful features with shareable data | Draft |
+| [plan-023](plan-023-subagent-slots.md) | Subagents and card slots | Draft |
 
 ## Suggested order
 
