@@ -1,6 +1,6 @@
 # Agent Board
 
-Version 0.8.0
+Version 0.8.1
 
 Agent Board lets one person dedicate a terminal to monitoring multiple
 agents on the same computer.
@@ -21,11 +21,11 @@ brew install kaizen-hq/tap/board
 
 Or install from the GitHub release zip:
 
-1. Download `board-0.8.0-osx-arm64.zip` and `SHA256SUMS` from the GitHub release.
+1. Download `board-0.8.1-osx-arm64.zip` and `SHA256SUMS` from the GitHub release.
 2. Check the zip: `shasum -a 256 -c SHA256SUMS`.
 3. Unzip it. Keep every file from the zip in the same folder.
 4. Put that folder on `PATH`, or call `board` by its full path.
-5. Run `board --version`. It prints `0.8.0`.
+5. Run `board --version`. It prints `0.8.1`.
 6. Preview client setup, then apply it:
 
 ```sh
@@ -44,16 +44,16 @@ build links. macOS may block an unsigned download. If it does, allow
 
 The Windows release is for 64-bit Windows.
 
-1. Download `board-0.8.0-win-x64.zip` and `SHA256SUMS` from the GitHub release.
+1. Download `board-0.8.1-win-x64.zip` and `SHA256SUMS` from the GitHub release.
 2. Check the zip. `SHA256SUMS` holds the lowercase SHA256 and the file name:
 
 ```powershell
-Get-FileHash .\board-0.8.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\board-0.8.1-win-x64.zip -Algorithm SHA256
 ```
 
 3. Unzip it. Keep every file from the zip in the same folder: `board.exe`, `conpty.dll`, `hex1bpty.exe`, and `OpenConsole.exe`.
 4. Put that folder on `PATH`, or call `board.exe` by its full path.
-5. Run `board.exe --version`. It prints `0.8.0`.
+5. Run `board.exe --version`. It prints `0.8.1`.
 6. Preview client setup, then apply it:
 
 ```powershell
@@ -73,7 +73,7 @@ operator asks for 1.0.0.
 
 The first version came from the commit count on `main`. At 60 commits the
 version was 0.6.0. The minor number is the commit count divided by 10. The
-patch number is the remainder. The current version is 0.8.0.
+patch number is the remainder. The current version is 0.8.1.
 
 When you change the product, bump the version in the same change:
 

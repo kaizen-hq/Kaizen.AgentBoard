@@ -233,6 +233,7 @@ internal static class Replay
             case "tool.finished":
                 ClearPermission(session, d.ToolUseId, d.ToolName);
                 ClearAnonymousPermissions(session);
+                ClearFinishedTool(session, d.ToolName);
                 break;
             case "tool.failed":
                 ClearPermission(session, d.ToolUseId, d.ToolName);
@@ -290,7 +291,7 @@ internal static class Replay
         if (session.Closed)
             return "ENDED";
         if (session.Working)
-            return "WORKING";
+            return Quiet(session, TimeSpan.FromMinutes(30)) ? "STALE" : "WORKING";
         if (session.Detected)
             return "DETECTED";
         return "IDLE";
@@ -306,7 +307,48 @@ internal static class Replay
     public static bool AutoReviewed(SessionState session) =>
         PrimaryLabel(session) == "APPROVAL" && session.Permissions.All(p => p.AutoReview);
 
-    public static bool IsLive(SessionState session) => PrimaryLabel(session) != "ENDED";
+    public static bool IsLive(SessionState session) =>
+        PrimaryLabel(session) != "ENDED" && !MemoryExpired(session);
+
+    // Codex names these threads memories_v2. Other clients use the same kind of label.
+    public static bool IsMemoryAgent(SessionState session) =>
+        MemoryLabel(session.Name)
+        || MemoryLabel(session.Task)
+        || MemoryLabel(session.ConversationName)
+        || MemoryLabel(session.AgentType)
+        || MemoryLabel(session.SessionId)
+        || MemoryPath(session.Cwd);
+
+    static bool MemoryExpired(SessionState session) =>
+        IsMemoryAgent(session)
+        && Quiet(session, TimeSpan.FromHours(1))
+        && !CurrentRequests(session).Any()
+        && session.Permissions.Count == 0;
+
+    static bool Quiet(SessionState session, TimeSpan window) =>
+        DateTimeOffset.UtcNow - session.LastReport >= window;
+
+    static bool MemoryLabel(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+        var text = value.Trim();
+        return text.Equals("memories_v2", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("memory_v2", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("memories-v2", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("memory-v2", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("memories_v2", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("memory_v2", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool MemoryPath(string? cwd)
+    {
+        if (string.IsNullOrWhiteSpace(cwd))
+            return false;
+        return cwd.Contains("memory-v2", StringComparison.OrdinalIgnoreCase)
+            || cwd.Contains("memory_v2", StringComparison.OrdinalIgnoreCase)
+            || cwd.Contains("memories_v2", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static List<SessionState> Live(IEnumerable<SessionState> sessions) =>
         sessions.Where(IsLive).ToList();
@@ -317,6 +359,7 @@ internal static class Replay
         "READY" => "Ready for Review",
         "ENDED" => "Ended",
         "WORKING" => "Working",
+        "STALE" => "Other Sessions",
         _ => "Other Sessions"
     };
 
@@ -534,6 +577,18 @@ internal static class Replay
     {
         var at = session.OutcomeAt ?? session.LastReport;
         return DateTimeOffset.UtcNow - at >= TimeSpan.FromMinutes(20);
+    }
+
+    static void ClearFinishedTool(SessionState session, string? toolName)
+    {
+        if (string.IsNullOrWhiteSpace(toolName))
+        {
+            ClearToolMessage(session);
+            return;
+        }
+
+        if (string.Equals(session.Message, $"Running {toolName}", StringComparison.Ordinal))
+            session.Message = null;
     }
 
     static void ClearToolMessage(SessionState session)

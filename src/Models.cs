@@ -41,6 +41,7 @@ internal sealed class SlotFile
 {
     public int NextSlot { get; set; } = 1;
     public Dictionary<string, int> Slots { get; set; } = new(StringComparer.Ordinal);
+    public List<string> Unslotted { get; set; } = [];
 }
 
 internal sealed class LocationFile

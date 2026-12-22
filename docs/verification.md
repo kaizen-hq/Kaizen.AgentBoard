@@ -18,6 +18,10 @@
 - Claude SessionStart records an idle session
 - turn end and idle prompts leave a session ready and drop a leftover Running tool message
 - a ready session stays ready at 19 minutes and becomes idle after twenty quiet minutes
+- a working session with no report for 31 minutes shows stale, and a new report shows working again
+- a finished tool clears the matching Running message
+- a memories_v2 session stays in the list with no slot, and leaves the live list after an hour of quiet
+- X frees the selected slot until that session reports again
 - a late turn end does not stop the current turn
 - a missing Claude session file ends an orphaned Claude card
 - ended sessions leave the live list and can return in the same slot

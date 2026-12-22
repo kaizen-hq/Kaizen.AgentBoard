@@ -23,7 +23,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.8.0", result.Stdout.Trim());
+        Assert.Equal("0.8.1", result.Stdout.Trim());
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class CliTests
         Assert.Equal(0, narrow.ExitCode);
         Assert.Contains("12×1", narrow.Stdout);
         Assert.DoesNotContain("■", narrow.Stdout);
-        Assert.Contains("▸ 1 ● ", narrow.Stdout);
+        Assert.Contains("▸ 1 ○ ", narrow.Stdout);
         Assert.Contains(" 12 · ", narrow.Stdout);
         Assert.DoesNotContain("WORKING", narrow.Stdout.Split('\n')[1]);
     }
@@ -203,7 +203,7 @@ public class CliTests
         Assert.EndsWith("\n", File.ReadAllText(Path.Combine(events, "s_1.ndjson")));
         if (!OperatingSystem.IsWindows())
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(events, "s_1.ndjson")));
-        Assert.Equal("working", StateOf(home, "s/1"));
+        Assert.Equal("stale", StateOf(home, "s/1"));
     }
 
     [Fact]
@@ -238,7 +238,7 @@ public class CliTests
         var lines = File.ReadAllLines(file);
         Assert.Equal(3, lines.Length);
         Assert.StartsWith("{\"sessionId\":\"cut\",\"eventId\":\"2\",\"ki", lines[1]);
-        Assert.Equal("working", StateOf(home, "cut"));
+        Assert.Equal("stale", StateOf(home, "cut"));
     }
 
     [Fact]
@@ -374,9 +374,9 @@ public class CliTests
         Assert.Contains("KAIZEN.IO", help.Stdout);
         Assert.Contains("© 2026 Kaizenio, Inc.", help.Stdout);
         Assert.Contains("never types into an agent pane", help.Stdout);
-        Assert.Contains("0.8.0", help.Stdout);
+        Assert.Contains("0.8.1", help.Stdout);
         var helpLines = help.Stdout.Replace("\r", "").Split('\n');
-        Assert.StartsWith(" AGENT BOARD 0.8.0", helpLines[0]);
+        Assert.StartsWith(" AGENT BOARD 0.8.1", helpLines[0]);
         Assert.Equal("", helpLines[1].Trim());
         Assert.StartsWith("  ", helpLines[2]);
 
@@ -1095,6 +1095,89 @@ public class CliTests
             .Single(s => s.GetProperty("sessionId").GetString() == "gone");
         Assert.Equal(2, returned.GetProperty("slot").GetInt32());
         Assert.Equal("idle", returned.GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public void Memory_agent_stays_in_the_list_and_takes_no_slot()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"agent","eventId":"a1","kind":"check_in","data":{"task":"watch","client":"codex"}}""");
+        Emit(home, """{"sessionId":"mem","eventId":"m1","kind":"check_in","data":{"task":"memories_v2","client":"codex"}}""");
+
+        var live = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(live.Stdout);
+        var slots = doc.RootElement.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("sessionId").GetString()!, s => s.GetProperty("slot").GetInt32());
+        Assert.Equal(1, slots["agent"]);
+        Assert.Equal(0, slots["mem"]);
+    }
+
+    [Fact]
+    public void Unslot_frees_the_slot_until_the_session_reports_again()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"keep","eventId":"k1","kind":"check_in","data":{"task":"stay"}}""");
+        var capture = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string>
+        {
+            ["BOARD_UI_SELECT"] = "1",
+            ["BOARD_UI_KEYS"] = "x"
+        });
+        Assert.Equal(0, capture.ExitCode);
+
+        var unslotted = Run("list --json", home.BoardHome);
+        using var unslottedDoc = JsonDocument.Parse(unslotted.Stdout);
+        Assert.Equal(0, unslottedDoc.RootElement.GetProperty("sessions")[0].GetProperty("slot").GetInt32());
+
+        Emit(home, """{"sessionId":"keep","eventId":"k2","kind":"update_status","data":{"message":"back"}}""");
+        var back = Run("list --json", home.BoardHome);
+        using var backDoc = JsonDocument.Parse(back.Stdout);
+        Assert.Equal(1, backDoc.RootElement.GetProperty("sessions")[0].GetProperty("slot").GetInt32());
+    }
+
+    [Fact]
+    public void Finished_tool_clears_the_running_message()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"tool","eventId":"t1","kind":"check_in","data":{"task":"build"}}""");
+        Emit(home, """{"sessionId":"tool","eventId":"t2","kind":"tool.started","data":{"toolName":"Bash","toolUseId":"bash-1"}}""");
+        Emit(home, """{"sessionId":"tool","eventId":"t3","kind":"tool.finished","data":{"toolName":"Bash","toolUseId":"bash-1"}}""");
+
+        var list = Run("list", home.BoardHome);
+        Assert.Contains("working", list.Stdout);
+        Assert.DoesNotContain("Running Bash", list.Stdout);
+    }
+
+    [Fact]
+    public void Quiet_working_session_becomes_stale_and_a_question_stays_visible()
+    {
+        using var home = new TempHome();
+        var quiet = DateTimeOffset.UtcNow.AddMinutes(-31).ToString("o");
+        Emit(home, "{\"sessionId\":\"quiet\",\"eventId\":\"q1\",\"kind\":\"check_in\",\"at\":\"" + quiet + "\",\"data\":{\"task\":\"wait\"}}");
+        Assert.Equal("stale", StateOf(home, "quiet"));
+
+        Emit(home, """{"sessionId":"quiet","eventId":"q2","kind":"update_status","data":{"message":"again"}}""");
+        Assert.Equal("working", StateOf(home, "quiet"));
+
+        Emit(home, "{\"sessionId\":\"ask\",\"eventId\":\"a1\",\"kind\":\"check_in\",\"at\":\"" + quiet + "\",\"data\":{\"task\":\"ask\"}}");
+        Emit(home, "{\"sessionId\":\"ask\",\"eventId\":\"a2\",\"kind\":\"request_attention\",\"at\":\"" + quiet + "\",\"data\":{\"requestId\":\"r1\",\"question\":\"Which branch?\",\"blocking\":true}}");
+        Assert.Equal("blocked", StateOf(home, "ask"));
+    }
+
+    [Fact]
+    public void Quiet_memory_agent_leaves_the_list_after_an_hour()
+    {
+        using var home = new TempHome();
+        var quiet = DateTimeOffset.UtcNow.AddMinutes(-61).ToString("o");
+        Emit(home, "{\"sessionId\":\"mem\",\"eventId\":\"m1\",\"kind\":\"check_in\",\"at\":\"" + quiet + "\",\"data\":{\"task\":\"memories_v2\",\"client\":\"codex\"}}");
+
+        var live = Run("list --json", home.BoardHome);
+        using var liveDoc = JsonDocument.Parse(live.Stdout);
+        Assert.Equal(0, liveDoc.RootElement.GetProperty("sessions").GetArrayLength());
+
+        Emit(home, """{"sessionId":"mem","eventId":"m2","kind":"tool.started","data":{"toolName":"Bash","client":"codex"}}""");
+        var back = Run("list --json", home.BoardHome);
+        using var backDoc = JsonDocument.Parse(back.Stdout);
+        Assert.Equal(0, backDoc.RootElement.GetProperty("sessions")[0].GetProperty("slot").GetInt32());
     }
 
     [Fact]

@@ -49,3 +49,4 @@ Architecture and product decisions for Agent Board, one file each.
 | [ADR-0035](0035-doctor-package.md) | board doctor packs one zip for an investigation | Accepted | 2026-12-20 |
 | [ADR-0036](0036-doctor-checks-and-setup-repair.md) | Doctor finds failing hooks, and setup repairs them | Accepted | 2026-12-20 |
 | [ADR-0037](0037-codex-auto-review-mark.md) | Read Codex's approval reviewer from the conversation file | Accepted | 2026-12-21 |
+| [ADR-0038](0038-stale-unslot-and-memory-agents.md) | STALE after thirty quiet minutes; X unslots; memory agents stay off the slots | Accepted | 2026-12-22 |

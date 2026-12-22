@@ -120,9 +120,22 @@ below. Keep the underlying work, requests and outcome available in Details.
 | Reported failure | FAILED | Needs You |
 | Turn ended or reported completion, within the last 20 minutes | READY | Ready for Review |
 | Closed session without a higher-priority state | ENDED | Hidden from the live board |
-| Work in progress | WORKING | Working |
+| Work in progress, with a report in the last 30 minutes | WORKING | Working |
+| Work in progress, with no report for 30 minutes | STALE | Other Sessions |
 | Discovered process without a report | DETECTED | Other Sessions |
 | Open session with no other current state, or ready for more than 20 minutes | IDLE | Other Sessions |
+
+STALE is a dimmer gray than IDLE. New activity shows WORKING again.
+Outstanding questions and approval requests stay visible while a session
+is quiet. When a tool finishes, clear the matching `Running` message.
+
+A memory agent, such as Codex `memories_v2`, stays in the list and takes
+no slot. After one hour without a report, and with no open question or
+approval, it leaves the live board and the list. A later report shows it
+in the list again.
+
+**X** removes the selected agent from its slot and leaves it in the list.
+The next hook or report gives that session the first free slot.
 
 A question tool is a question, not an approval: Codex `request_user_input`
 and `request_user_input_async`, and Claude `AskUserQuestion`. When the

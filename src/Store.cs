@@ -229,7 +229,12 @@ internal sealed class BoardStore
         try
         {
             if (File.Exists(SlotsPath))
-                return BoardJson.Deserialize<SlotFile>(File.ReadAllText(SlotsPath)) ?? new SlotFile();
+            {
+                var slots = BoardJson.Deserialize<SlotFile>(File.ReadAllText(SlotsPath)) ?? new SlotFile();
+                slots.Unslotted ??= [];
+                slots.Slots ??= new Dictionary<string, int>(StringComparer.Ordinal);
+                return slots;
+            }
         }
         catch
         {
@@ -247,6 +252,18 @@ internal sealed class BoardStore
         var session = view.Sessions.Find(s => s.SessionId == sessionId);
         if (session is not null && !Replay.IsLive(session))
             return 0;
+        if (session is not null && Replay.IsMemoryAgent(session))
+        {
+            ReleaseSlot(sessionId);
+            return 0;
+        }
+
+        // New hooks or reports put a session the operator removed back into the first free slot.
+        ClearUnslotted(sessionId);
+        view = Replay.Build(this);
+        session = view.Sessions.Find(s => s.SessionId == sessionId);
+        if (session is not null && !Replay.IsLive(session))
+            return 0;
 
         var slots = ReadSlots();
         if (slots.Slots.TryGetValue(sessionId, out var existing) && existing is >= 1 and <= SlotCount)
@@ -254,9 +271,36 @@ internal sealed class BoardStore
         return ReserveSlot(sessionId, slots);
     }
 
+    public void Unslot(string sessionId)
+    {
+        Replay.Build(this);
+        var slots = ReadSlots();
+        slots.Slots.Remove(sessionId);
+        if (!slots.Unslotted.Contains(sessionId, StringComparer.Ordinal))
+            slots.Unslotted.Add(sessionId);
+        WriteSlots(slots);
+    }
+
+    void ReleaseSlot(string sessionId)
+    {
+        var slots = ReadSlots();
+        if (!slots.Slots.Remove(sessionId))
+            return;
+        WriteSlots(slots);
+    }
+
+    void ClearUnslotted(string sessionId)
+    {
+        var slots = ReadSlots();
+        if (slots.Unslotted.RemoveAll(id => string.Equals(id, sessionId, StringComparison.Ordinal)) == 0)
+            return;
+        WriteSlots(slots);
+    }
+
     public void ReconcileSlots(IReadOnlyList<SessionState> sessions)
     {
         var slots = ReadSlots();
+        var held = slots.Unslotted.ToHashSet(StringComparer.Ordinal);
         var live = sessions.Where(Replay.IsLive).ToList();
         var claimed = new HashSet<int>();
         var next = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -265,6 +309,8 @@ internal sealed class BoardStore
             .OrderBy(s => slots.Slots.TryGetValue(s.SessionId, out var slot) ? slot : int.MaxValue)
             .ThenBy(s => s.SessionId, StringComparer.Ordinal))
         {
+            if (Replay.IsMemoryAgent(session) || held.Contains(session.SessionId))
+                continue;
             if (slots.Slots.TryGetValue(session.SessionId, out var slot) && slot is >= 1 and <= SlotCount && claimed.Add(slot))
                 next[session.SessionId] = slot;
         }
@@ -282,7 +328,7 @@ internal sealed class BoardStore
             .OrderBy(s => slots.Slots.TryGetValue(s.SessionId, out var slot) ? slot : int.MaxValue)
             .ThenBy(s => s.SessionId, StringComparer.Ordinal))
         {
-            if (next.ContainsKey(session.SessionId))
+            if (next.ContainsKey(session.SessionId) || Replay.IsMemoryAgent(session) || held.Contains(session.SessionId))
                 continue;
             var free = LowestFree(claimed);
             if (free == 0)
@@ -327,8 +373,13 @@ internal sealed class BoardStore
         if (destSlot is < 1 or > SlotCount)
             return;
 
-        Replay.Build(this);
+        var view = Replay.Build(this);
+        var moving = view.Sessions.Find(s => s.SessionId == sessionId);
+        if (moving is not null && Replay.IsMemoryAgent(moving))
+            return;
+
         var slots = ReadSlots();
+        slots.Unslotted.RemoveAll(id => string.Equals(id, sessionId, StringComparison.Ordinal));
         slots.Slots.TryGetValue(sessionId, out var sourceSlot);
         var occupant = slots.Slots.FirstOrDefault(pair => pair.Value == destSlot && pair.Key != sessionId).Key;
         if (occupant is not null)
@@ -348,6 +399,7 @@ internal sealed class BoardStore
     {
         var view = Replay.Build(this);
         var live = Replay.Live(view.Sessions)
+            .Where(s => !Replay.IsMemoryAgent(s))
             .OrderBy(s => s.Slot is >= 1 and <= SlotCount ? s.Slot : 100)
             .ThenBy(s => s.SessionId, StringComparer.Ordinal)
             .ToList();
@@ -356,6 +408,7 @@ internal sealed class BoardStore
         for (var i = 0; i < live.Count && i < SlotCount; i++)
             next[live[i].SessionId] = i + 1;
         slots.Slots = next;
+        slots.Unslotted.RemoveAll(id => next.ContainsKey(id));
         slots.NextSlot = 1;
         WriteSlots(slots);
     }

@@ -962,6 +962,11 @@ internal static partial class Dashboard
             b.Key(Hex1bKey.Spacebar).Global().Action(() => JumpSelected(state, selected), "Jump");
         }
         BindLetter(b, Hex1bKey.D, () => new BoardStore().Defrag(), "Defrag");
+        BindLetter(b, Hex1bKey.X, () =>
+        {
+            if (selected is not null && selected.Slot is >= 1 and <= BoardStore.SlotCount)
+                new BoardStore().Unslot(selected.SessionId);
+        }, "Unslot");
         BindLetter(b, Hex1bKey.P, () =>
         {
             if (!string.IsNullOrWhiteSpace(state.SelectedSessionId))
@@ -1021,6 +1026,7 @@ internal static partial class Dashboard
                 body.Text("States"),
                 body.Text("  ! BLOCKED, QUESTION, APPROVAL, FAILED"),
                 body.Text("  ● WORKING"),
+                body.Text("  · STALE after thirty quiet minutes, then WORKING again on new activity"),
                 body.Text("  ✓ READY for twenty minutes, then IDLE"),
                 body.Text("  · EMPTY"),
                 body.Text(""),
@@ -1028,13 +1034,15 @@ internal static partial class Dashboard
                 body.Text("  A live session keeps its slot. An ended session frees it."),
                 body.Text("  Select with 1-9, 0 for 10, - for 11, and = for 12."),
                 body.Text("  A thirteenth live session waits in OVERFLOW."),
+                body.Text("  Memory agents stay in the list and take no slot."),
+                body.Text("  X removes the selected agent from its slot. New activity takes the first free slot."),
                 body.Text(""),
                 body.Text("Keys"),
                 body.Text("  Arrows and slot keys select. Enter opens Details."),
                 body.Text(Navigation.HasGhostty
                     ? "  Click, J, or Space jumps. L links a Ghostty pane and leaves focus here."
                     : "  Click selects a card."),
-                body.Text("  P places or swaps. D defrags. V cards/list. M stable/missions."),
+                body.Text("  P places or swaps. D defrags. X unslots. V cards/list. M stable/missions."),
                 body.Text("  G changes the card grid: auto, or 1, 2, 3, 4, 6, 12 columns. Shift+G goes back."),
                 body.Text("  ? help. Esc closes help or Details. Q quit."),
                 body.Text(""),
@@ -1154,6 +1162,7 @@ internal static partial class Dashboard
         "FAILED" => Hex1bColor.Red,
         "READY" => Hex1bColor.Green,
         "WORKING" => Hex1bColor.Cyan,
+        "STALE" => Hex1bColor.FromRgb(110, 110, 110),
         "IDLE" or "DETECTED" => Hex1bColor.Gray,
         _ => Hex1bColor.White
     };
@@ -1251,7 +1260,7 @@ internal static partial class Dashboard
         var items = new List<string> { "[↑↓←→][1-9 0-=] select" };
         if (Navigation.HasGhostty)
             items.Add("[J] jump");
-        items.AddRange(["[↵] open", "[V] view", "[M] mode", "[G] grid", "[P] place", "[D] defrag"]);
+        items.AddRange(["[↵] open", "[V] view", "[M] mode", "[G] grid", "[P] place", "[D] defrag", "[X] unslot"]);
         if (Navigation.HasGhostty)
             items.Add("[L] link");
         items.AddRange(["[?] help", "[Q] quit"]);
@@ -1335,6 +1344,7 @@ internal static partial class Dashboard
     {
         "BLOCKED" or "QUESTION" or "APPROVAL" or "FAILED" => "!",
         "WORKING" => "●",
+        "STALE" => "○",
         "READY" => "✓",
         "EMPTY" => "·",
         _ => "·"

@@ -191,7 +191,8 @@ internal static class BoardApp
         if (json)
         {
             var snapshot = Snapshot.From(view);
-            snapshot.Sessions = snapshot.Sessions.Where(s => all || s.State != "ended").ToList();
+            var live = Replay.Live(view.Sessions).Select(s => s.SessionId).ToHashSet(StringComparer.Ordinal);
+            snapshot.Sessions = snapshot.Sessions.Where(s => all || live.Contains(s.SessionId)).ToList();
             Console.WriteLine(BoardJson.Serialize(snapshot));
             return;
         }
