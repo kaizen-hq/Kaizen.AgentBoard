@@ -274,11 +274,21 @@ internal sealed class BoardStore
     public void Unslot(string sessionId)
     {
         Replay.Build(this);
+        HoldOffSlot(sessionId);
+    }
+
+    public void HoldOffSlot(string sessionId)
+    {
         var slots = ReadSlots();
-        slots.Slots.Remove(sessionId);
+        var changed = slots.Slots.Remove(sessionId);
         if (!slots.Unslotted.Contains(sessionId, StringComparer.Ordinal))
+        {
             slots.Unslotted.Add(sessionId);
-        WriteSlots(slots);
+            changed = true;
+        }
+
+        if (changed)
+            WriteSlots(slots);
     }
 
     void ReleaseSlot(string sessionId)

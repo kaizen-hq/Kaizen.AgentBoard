@@ -1035,6 +1035,7 @@ internal static partial class Dashboard
                 body.Text("  Select with 1-9, 0 for 10, - for 11, and = for 12."),
                 body.Text("  A thirteenth live session waits in OVERFLOW."),
                 body.Text("  Memory agents stay in the list and take no slot."),
+                body.Text("  A list session with no report for an hour leaves the board."),
                 body.Text("  X removes the selected agent from its slot. New activity takes the first free slot."),
                 body.Text(""),
                 body.Text("Keys"),

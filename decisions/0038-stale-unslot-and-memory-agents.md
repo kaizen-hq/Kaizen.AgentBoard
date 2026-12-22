@@ -19,8 +19,10 @@ that is not IDLE.
 - `tool.finished` clears the matching `Running` message.
 - A memory agent stays in the list and takes no slot. The match is a
   `memories_v2` or `memory_v2` label, or a working folder with that name.
-- A memory agent with no report for one hour, and with no open question
-  or approval, leaves the live board and the list.
+- A session on the list, with no report for one hour and with no open
+  question or approval, leaves the live board and the list. A later
+  report returns a memory agent to the list. Any other session takes
+  the first free slot. A session that still holds a slot stays.
 - **X** removes the selected session from its slot. The next hook or
   report gives it the first free slot.
 

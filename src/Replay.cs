@@ -92,6 +92,9 @@ internal static class Replay
         foreach (var session in view.Sessions)
             session.Slot = slots.Slots.TryGetValue(session.SessionId, out var slot) ? slot : 0;
 
+        foreach (var session in view.Sessions.Where(ListExpired))
+            store.HoldOffSlot(session.SessionId);
+
         foreach (var session in view.Sessions.Where(IsSubagent))
         {
             if (sessions.TryGetValue(session.ParentSessionId!, out var parent))
@@ -307,8 +310,15 @@ internal static class Replay
     public static bool AutoReviewed(SessionState session) =>
         PrimaryLabel(session) == "APPROVAL" && session.Permissions.All(p => p.AutoReview);
 
-    public static bool IsLive(SessionState session) =>
-        PrimaryLabel(session) != "ENDED" && !MemoryExpired(session);
+    public static bool IsLive(SessionState session) => PrimaryLabel(session) != "ENDED";
+
+    // A session on the list, with no report for an hour, leaves the board until it reports again.
+    public static bool ListExpired(SessionState session) =>
+        IsLive(session)
+        && session.Slot is < 1 or > 12
+        && Quiet(session, TimeSpan.FromHours(1))
+        && !CurrentRequests(session).Any()
+        && session.Permissions.Count == 0;
 
     // Codex names these threads memories_v2. Other clients use the same kind of label.
     public static bool IsMemoryAgent(SessionState session) =>
@@ -318,12 +328,6 @@ internal static class Replay
         || MemoryLabel(session.AgentType)
         || MemoryLabel(session.SessionId)
         || MemoryPath(session.Cwd);
-
-    static bool MemoryExpired(SessionState session) =>
-        IsMemoryAgent(session)
-        && Quiet(session, TimeSpan.FromHours(1))
-        && !CurrentRequests(session).Any()
-        && session.Permissions.Count == 0;
 
     static bool Quiet(SessionState session, TimeSpan window) =>
         DateTimeOffset.UtcNow - session.LastReport >= window;
@@ -351,7 +355,7 @@ internal static class Replay
     }
 
     public static List<SessionState> Live(IEnumerable<SessionState> sessions) =>
-        sessions.Where(IsLive).ToList();
+        sessions.Where(session => IsLive(session) && !ListExpired(session)).ToList();
 
     public static string Section(SessionState session) => PrimaryLabel(session) switch
     {

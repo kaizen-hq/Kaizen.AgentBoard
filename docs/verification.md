@@ -20,7 +20,8 @@
 - a ready session stays ready at 19 minutes and becomes idle after twenty quiet minutes
 - a working session with no report for 31 minutes shows stale, and a new report shows working again
 - a finished tool clears the matching Running message
-- a memories_v2 session stays in the list with no slot, and leaves the live list after an hour of quiet
+- a memories_v2 session stays in the list with no slot
+- a session on the list with no report for an hour leaves the live list, and a later report returns a memory agent to the list or another session to the first free slot
 - X frees the selected slot until that session reports again
 - a late turn end does not stop the current turn
 - a missing Claude session file ends an orphaned Claude card

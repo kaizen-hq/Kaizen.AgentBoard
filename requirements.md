@@ -130,9 +130,11 @@ Outstanding questions and approval requests stay visible while a session
 is quiet. When a tool finishes, clear the matching `Running` message.
 
 A memory agent, such as Codex `memories_v2`, stays in the list and takes
-no slot. After one hour without a report, and with no open question or
-approval, it leaves the live board and the list. A later report shows it
-in the list again.
+no slot. A session that is on the list, with no report for one hour and
+with no open question or approval, leaves the live board and the list.
+A later report brings it back: a memory agent returns to the list, and
+any other session takes the first free slot. A session that still holds
+a slot stays on the board.
 
 **X** removes the selected agent from its slot and leaves it in the list.
 The next hook or report gives that session the first free slot.

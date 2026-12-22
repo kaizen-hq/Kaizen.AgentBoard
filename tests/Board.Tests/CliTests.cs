@@ -23,7 +23,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.8.1", result.Stdout.Trim());
+        Assert.Equal("0.8.2", result.Stdout.Trim());
     }
 
     [Fact]
@@ -374,9 +374,9 @@ public class CliTests
         Assert.Contains("KAIZEN.IO", help.Stdout);
         Assert.Contains("© 2026 Kaizenio, Inc.", help.Stdout);
         Assert.Contains("never types into an agent pane", help.Stdout);
-        Assert.Contains("0.8.1", help.Stdout);
+        Assert.Contains("0.8.2", help.Stdout);
         var helpLines = help.Stdout.Replace("\r", "").Split('\n');
-        Assert.StartsWith(" AGENT BOARD 0.8.1", helpLines[0]);
+        Assert.StartsWith(" AGENT BOARD 0.8.2", helpLines[0]);
         Assert.Equal("", helpLines[1].Trim());
         Assert.StartsWith("  ", helpLines[2]);
 
@@ -1178,6 +1178,37 @@ public class CliTests
         var back = Run("list --json", home.BoardHome);
         using var backDoc = JsonDocument.Parse(back.Stdout);
         Assert.Equal(0, backDoc.RootElement.GetProperty("sessions")[0].GetProperty("slot").GetInt32());
+    }
+
+    [Fact]
+    public void Quiet_list_session_leaves_and_a_quiet_slotted_session_stays()
+    {
+        using var home = new TempHome();
+        var quiet = DateTimeOffset.UtcNow.AddMinutes(-61).ToString("o");
+        Emit(home, "{\"sessionId\":\"slotted\",\"eventId\":\"s1\",\"kind\":\"check_in\",\"at\":\"" + quiet + "\",\"data\":{\"task\":\"stay on the card\"}}");
+        Emit(home, "{\"sessionId\":\"listed\",\"eventId\":\"l1\",\"kind\":\"check_in\",\"at\":\"" + quiet + "\",\"data\":{\"task\":\"wait in the list\"}}");
+        var capture = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string>
+        {
+            ["BOARD_UI_SELECT"] = "2",
+            ["BOARD_UI_KEYS"] = "x"
+        });
+        Assert.Equal(0, capture.ExitCode);
+
+        var live = Run("list --json", home.BoardHome);
+        using var liveDoc = JsonDocument.Parse(live.Stdout);
+        var ids = liveDoc.RootElement.GetProperty("sessions").EnumerateArray()
+            .Select(s => s.GetProperty("sessionId").GetString())
+            .ToList();
+        Assert.Equal(["slotted"], ids);
+        Assert.Equal(1, liveDoc.RootElement.GetProperty("sessions")[0].GetProperty("slot").GetInt32());
+        Assert.Equal("stale", liveDoc.RootElement.GetProperty("sessions")[0].GetProperty("state").GetString());
+
+        Emit(home, """{"sessionId":"listed","eventId":"l2","kind":"update_status","data":{"message":"back"}}""");
+        var back = Run("list --json", home.BoardHome);
+        using var backDoc = JsonDocument.Parse(back.Stdout);
+        var returned = backDoc.RootElement.GetProperty("sessions").EnumerateArray()
+            .Single(s => s.GetProperty("sessionId").GetString() == "listed");
+        Assert.Equal(2, returned.GetProperty("slot").GetInt32());
     }
 
     [Fact]
