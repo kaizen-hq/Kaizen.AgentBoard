@@ -23,7 +23,7 @@ public class CliTests
     {
         var result = Run("--version");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("0.8.2", result.Stdout.Trim());
+        Assert.Equal(CurrentVersion(), result.Stdout.Trim());
     }
 
     [Fact]
@@ -374,9 +374,9 @@ public class CliTests
         Assert.Contains("KAIZEN.IO", help.Stdout);
         Assert.Contains("© 2026 Kaizenio, Inc.", help.Stdout);
         Assert.Contains("never types into an agent pane", help.Stdout);
-        Assert.Contains("0.8.2", help.Stdout);
+        Assert.Contains(CurrentVersion(), help.Stdout);
         var helpLines = help.Stdout.Replace("\r", "").Split('\n');
-        Assert.StartsWith(" AGENT BOARD 0.8.2", helpLines[0]);
+        Assert.StartsWith(" AGENT BOARD " + CurrentVersion(), helpLines[0]);
         Assert.Equal("", helpLines[1].Trim());
         Assert.StartsWith("  ", helpLines[2]);
 
@@ -1659,6 +1659,9 @@ public class CliTests
         process.WaitForExit();
         return new CliResult(process.ExitCode, stdout, stderr);
     }
+
+    static string CurrentVersion() =>
+        File.ReadAllText(Path.Combine(Path.GetDirectoryName(BoardFile())!, "VERSION")).Trim();
 
     static string BoardFile()
     {

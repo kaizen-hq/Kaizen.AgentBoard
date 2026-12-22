@@ -9,7 +9,7 @@ for 1.0.0.
 
 The first version came from the commit count on `main`. At 60 commits the
 version was 0.6.0. The minor number is the commit count divided by 10. The
-patch number is the remainder. The current version is 0.8.2.
+patch number is the remainder. Read the current version from `VERSION`.
 
 When you change the product, bump the version in the same change:
 
@@ -17,8 +17,6 @@ When you change the product, bump the version in the same change:
 - If the patch number is 9, increase the minor number by 1 and set the
   patch number to 0.
 - Write the new version in `VERSION`.
-- Write the same version in `README.md`.
-- Write the same version in `src/Version.cs`.
 
 Do not bump the version for a change that only edits notes and does not
 change Board.
