@@ -614,21 +614,70 @@ public class CliTests
         var env = Panes(home, "w1||t1||term-1||explorer agent-build||/tmp||100||/dev/ttys002");
         env["BOARD_UI_COLUMNS"] = "3";
 
-        var list = Run("list", home.BoardHome);
-        Assert.Contains("explorer", list.Stdout);
-        Assert.DoesNotContain("agent-build", list.Stdout);
+        var list = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(list.Stdout);
+        var slots = doc.RootElement.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("sessionId").GetString()!, s => s.GetProperty("slot").GetInt32());
+        Assert.Equal(1, slots["parent-1"]);
+        Assert.Equal(0, slots["child-1"]);
+        Assert.Contains("explorer", Run("list", home.BoardHome).Stdout);
+        Assert.DoesNotContain("agent-build", Run("list", home.BoardHome).Stdout);
 
-        foreach (var slot in new[] { "2", "3" })
+        env["BOARD_UI_COLUMNS"] = "3";
+        env["BOARD_UI_KEYS"] = "down,down,down,down,2";
+        var placed = Run("ui-capture", home.BoardHome, env: env);
+        Assert.Equal(0, placed.ExitCode);
+
+        env.Remove("BOARD_UI_KEYS");
+        env["BOARD_UI_SELECT"] = "2";
+        env["BOARD_UI_JUMP"] = "none";
+        var card = Run("ui-capture", home.BoardHome, env: env);
+        Assert.Equal(0, card.ExitCode);
+        Assert.Contains("↳ explorer", card.Stdout);
+        Assert.Contains("sub of Mary Lamb · slot 1", card.Stdout);
+        Assert.DoesNotContain("Choose a Ghostty pane", card.Stdout);
+        Assert.Contains("[J] jump", card.Stdout);
+
+        env["BOARD_UI_SELECT"] = "3";
+        var empty = Run("ui-capture", home.BoardHome, env: env);
+        Assert.Equal(0, empty.ExitCode);
+        Assert.DoesNotContain("Choose a Ghostty pane", empty.Stdout);
+        Assert.Contains("[J] jump", empty.Stdout);
+    }
+
+    [Fact]
+    public void Subagent_starts_in_the_list_and_a_slot_key_can_place_it()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"parent-1","eventId":"1","kind":"check_in","data":{"task":"Research","name":"Mary Lamb","client":"codex"}}""");
+        Emit(home, """{"sessionId":"child-1","eventId":"2","kind":"subagent.started","data":{"client":"codex","agentId":"child-1","agentType":"explorer","parentSessionId":"parent-1"}}""");
+
+        var started = Run("list --json", home.BoardHome);
+        using var startedDoc = JsonDocument.Parse(started.Stdout);
+        var startedSlots = startedDoc.RootElement.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("sessionId").GetString()!, s => s.GetProperty("slot").GetInt32());
+        Assert.Equal(1, startedSlots["parent-1"]);
+        Assert.Equal(0, startedSlots["child-1"]);
+
+        var placed = Run("ui-capture", home.BoardHome, env: new Dictionary<string, string>
         {
-            env["BOARD_UI_SELECT"] = slot;
-            env["BOARD_UI_JUMP"] = "none";
-            var capture = Run("ui-capture", home.BoardHome, env: env);
-            Assert.Equal(0, capture.ExitCode);
-            Assert.Contains("↳ explorer", capture.Stdout);
-            Assert.Contains("sub of Mary Lamb · slot 1", capture.Stdout);
-            Assert.DoesNotContain("Choose a Ghostty pane", capture.Stdout);
-            Assert.Contains("[J] jump", capture.Stdout);
-        }
+            ["BOARD_UI_COLUMNS"] = "3",
+            ["BOARD_UI_KEYS"] = "down,down,down,down,2"
+        });
+        Assert.Equal(0, placed.ExitCode);
+
+        var after = Run("list --json", home.BoardHome);
+        using var afterDoc = JsonDocument.Parse(after.Stdout);
+        var afterSlots = afterDoc.RootElement.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("sessionId").GetString()!, s => s.GetProperty("slot").GetInt32());
+        Assert.Equal(2, afterSlots["child-1"]);
+
+        Emit(home, """{"sessionId":"child-1","eventId":"3","kind":"tool.started","data":{"client":"codex","toolName":"webrun","agentId":"child-1","parentSessionId":"parent-1"}}""");
+        var later = Run("list --json", home.BoardHome);
+        using var laterDoc = JsonDocument.Parse(later.Stdout);
+        var laterSlots = laterDoc.RootElement.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("sessionId").GetString()!, s => s.GetProperty("slot").GetInt32());
+        Assert.Equal(2, laterSlots["child-1"]);
     }
 
     [Fact]
@@ -776,14 +825,16 @@ public class CliTests
     public void Mcp_session_shared_by_an_agent_and_its_subagent_keeps_each_report_with_its_sender()
     {
         using var home = new TempHome();
-        BoardTool(home, "parent", "p1", "2026-12-20T10:00:00Z");
-        McpReport(home, "m1", "2026-12-20T10:00:00.050Z", "parent report");
-        BoardTool(home, "child", "c1", "2026-12-20T10:01:00Z", parent: "parent");
-        McpReport(home, "m2", "2026-12-20T10:01:00.050Z", "child report");
+        var t0 = DateTimeOffset.UtcNow;
+        string At(double seconds) => t0.AddSeconds(seconds).ToString("o");
+        BoardTool(home, "parent", "p1", At(0));
+        McpReport(home, "m1", At(0.05), "parent report");
+        BoardTool(home, "child", "c1", At(60), parent: "parent");
+        McpReport(home, "m2", At(60.05), "child report");
         // The child and an unrelated agent both run a board tool: the child is in the owner's family.
-        BoardTool(home, "child", "c2", "2026-12-20T10:02:00Z", parent: "parent");
-        BoardTool(home, "other", "o2", "2026-12-20T10:02:00.500Z");
-        McpReport(home, "m3", "2026-12-20T10:02:00.050Z", "child again");
+        BoardTool(home, "child", "c2", At(120), parent: "parent");
+        BoardTool(home, "other", "o2", At(120.5));
+        McpReport(home, "m3", At(120.05), "child again");
 
         var json = Run("list --json", home.BoardHome);
         using var doc = JsonDocument.Parse(json.Stdout);

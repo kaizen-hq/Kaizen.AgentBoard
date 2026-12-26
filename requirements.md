@@ -106,6 +106,9 @@ A script can report the same facts through `emit`.
   unnamed subagent uses its agent type (for example `explorer`) as its
   name. A subagent has no pane of its own, so **J**, Space and **L** do
   nothing on it ([ADR-0029](decisions/0029-subagents-have-no-pane.md)).
+  A new subagent starts in the list and takes no slot. The operator can
+  place it on the board. Later reports leave a placed subagent in its
+  slot, and leave an unplaced subagent in the list.
 
 ## 3. Show who needs attention
 
@@ -156,10 +159,11 @@ command-line snapshots call the dashboard's READY state `review`.
 Ended sessions leave the live dashboard and `board list`. Their reports
 stay in the store. `board list --all` still shows them. The board has
 twelve slots. When a session ends, its slot becomes empty. A new session
-takes the lowest empty slot. If that same session reports again, it
-returns to its old slot when that slot is still empty, otherwise the
-lowest empty slot. A session with no stored events keeps its slot until
-it ends, a defrag or a prune.
+takes the lowest empty slot, unless it is a subagent. If that same
+session reports again, it returns to its old slot when that slot is still
+empty, otherwise the lowest empty slot. A subagent returns to its old
+slot only when the operator has placed it. A session with no stored
+events keeps its slot until it ends, a defrag or a prune.
 
 ### When a question stops blocking work
 

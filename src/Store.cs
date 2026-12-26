@@ -258,6 +258,15 @@ internal sealed class BoardStore
             return 0;
         }
 
+        // A subagent starts on the list. Keep a slot only after the operator places it.
+        if (session is not null && Replay.IsSubagent(session))
+        {
+            var placed = ReadSlots();
+            if (placed.Slots.TryGetValue(sessionId, out var subSlot) && subSlot is >= 1 and <= SlotCount)
+                return subSlot;
+            return 0;
+        }
+
         // New hooks or reports put a session the operator removed back into the first free slot.
         ClearUnslotted(sessionId);
         view = Replay.Build(this);
@@ -338,7 +347,7 @@ internal sealed class BoardStore
             .OrderBy(s => slots.Slots.TryGetValue(s.SessionId, out var slot) ? slot : int.MaxValue)
             .ThenBy(s => s.SessionId, StringComparer.Ordinal))
         {
-            if (next.ContainsKey(session.SessionId) || Replay.IsMemoryAgent(session) || held.Contains(session.SessionId))
+            if (next.ContainsKey(session.SessionId) || Replay.IsMemoryAgent(session) || Replay.IsSubagent(session) || held.Contains(session.SessionId))
                 continue;
             var free = LowestFree(claimed);
             if (free == 0)
@@ -410,6 +419,7 @@ internal sealed class BoardStore
         var view = Replay.Build(this);
         var live = Replay.Live(view.Sessions)
             .Where(s => !Replay.IsMemoryAgent(s))
+            .Where(s => !Replay.IsSubagent(s) || s.Slot is >= 1 and <= SlotCount)
             .OrderBy(s => s.Slot is >= 1 and <= SlotCount ? s.Slot : 100)
             .ThenBy(s => s.SessionId, StringComparer.Ordinal)
             .ToList();
