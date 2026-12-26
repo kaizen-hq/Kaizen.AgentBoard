@@ -38,7 +38,7 @@
 - Claude, Grok, and Codex setup preview writes nothing
 - applying setup twice keeps existing handlers and MCP servers
 - headless dashboard capture shows stable cards and each card's state
-- the dashboard header shows CPU and memory on the far right
+- the dashboard header shows CPU and memory on the far right, with the same edge space as the title
 - a headless click selects the displayed empty slot, and Enter still opens Details
 - Esc cancels place mode
 - a thirteenth live session waits in overflow, and defrag packs twelve slots
@@ -92,6 +92,7 @@ they do not depend on the Ghostty windows that are open.
 
 - Interactive dashboard keyboard and click-to-jump in a dedicated Board terminal
 - Linux and Windows publishes
+- a tagged GitHub release updates the Homebrew tap
 - cmux: Board has no cmux adapter ([ADR-0028](../decisions/0028-cmux-deferred.md))
 
 Ghostty scripting needs macOS Automation permission the first time Board

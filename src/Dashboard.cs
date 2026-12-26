@@ -1009,7 +1009,7 @@ internal static partial class Dashboard
         return
         [
             bar.Spacer(),
-            bar.Section(HostLoad.HeaderText())
+            bar.Section(HostLoad.HeaderText() + " ")
         ];
     }
 

@@ -86,6 +86,8 @@ public class CliTests
         Assert.Contains("CPU ", header);
         Assert.Contains("MEM ", header);
         Assert.True(header.IndexOf("CPU ", StringComparison.Ordinal) > header.IndexOf("cards · stable", StringComparison.Ordinal));
+        Assert.StartsWith(" ", header);
+        Assert.EndsWith(" ", header);
     }
 
     [Fact]
@@ -381,6 +383,8 @@ public class CliTests
         Assert.Contains(CurrentVersion(), help.Stdout);
         var helpLines = help.Stdout.Replace("\r", "").Split('\n');
         Assert.StartsWith(" AGENT BOARD " + CurrentVersion(), helpLines[0]);
+        Assert.Contains("CPU ", helpLines[0]);
+        Assert.EndsWith(" ", helpLines[0]);
         Assert.Equal("", helpLines[1].Trim());
         Assert.StartsWith("  ", helpLines[2]);
 
