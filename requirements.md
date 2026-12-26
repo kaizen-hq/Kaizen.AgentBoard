@@ -24,6 +24,8 @@ waiting agent, answers in that pane and sees work resume on Board.
   When input or output is redirected, print a plain snapshot and exit.
   List commands and arguments with `board --help`.
   Show the current version in the dashboard header and on the help page.
+  Show system CPU and memory on the far right of those headers, and
+  refresh them about once a second.
   Keep the help header flush with the top and left edges.
   Keep a margin above and left of the help logo and the text below it.
 - On start, show a boot splash: a self test, the live agents as a list,

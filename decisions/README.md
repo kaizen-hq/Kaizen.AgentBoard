@@ -52,3 +52,4 @@ Architecture and product decisions for Agent Board, one file each.
 | [ADR-0038](0038-stale-unslot-and-memory-agents.md) | STALE after thirty quiet minutes; X unslots; memory agents stay off the slots | Accepted | 2026-12-22 |
 | [ADR-0039](0039-subagents-start-in-the-list.md) | A subagent starts in the list | Accepted | 2026-12-26 |
 | [ADR-0040](0040-overflow-list-columns.md) | The overflow list fills columns to the right | Accepted | 2026-12-26 |
+| [ADR-0041](0041-header-cpu-and-memory.md) | The header shows system CPU and memory | Accepted | 2026-12-26 |

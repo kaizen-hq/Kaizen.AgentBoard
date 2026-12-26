@@ -15,6 +15,7 @@
 #:include src/Dashboard.cs
 #:include src/Doctor.cs
 #:include src/Hooks.cs
+#:include src/HostLoad.cs
 #:include src/Json.cs
 #:include src/Logo.cs
 #:include src/McpHost.cs

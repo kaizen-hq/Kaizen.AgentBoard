@@ -82,6 +82,10 @@ public class CliTests
         Assert.Contains("Ship the card grid", frame.Stdout);
         Assert.Contains("Measuring cards", frame.Stdout);
         Assert.Equal((34, 7), CardBox(frame.Stdout, "▸ 1"));
+        var header = frame.Stdout.Replace("\r", "").Split('\n')[0];
+        Assert.Contains("CPU ", header);
+        Assert.Contains("MEM ", header);
+        Assert.True(header.IndexOf("CPU ", StringComparison.Ordinal) > header.IndexOf("cards · stable", StringComparison.Ordinal));
     }
 
     [Fact]

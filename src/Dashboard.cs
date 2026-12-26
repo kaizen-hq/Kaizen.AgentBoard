@@ -988,16 +988,30 @@ internal static partial class Dashboard
             bar.Divider("  "),
             bar.Section($"{ready} ready", Hex1bColor.Black, Hex1bColor.Green),
             bar.Divider("  "),
-            bar.Section($"{(state.Cards ? "cards" : "list")} · {(state.Stable ? "stable" : "missions")}{(state.Cards ? " · " + GridLabel(state) : "")}")
+            bar.Section($"{(state.Cards ? "cards" : "list")} · {(state.Stable ? "stable" : "missions")}{(state.Cards ? " · " + GridLabel(state) : "")}"),
+            ..HostLoadSections(bar, state)
         ]);
 
-    static Hex1bWidget HelpHeader(WidgetContext<VStackWidget> ctx) =>
+    static Hex1bWidget HelpHeader(WidgetContext<VStackWidget> ctx, DashState state) =>
         ctx.InfoBar(bar =>
         [
             bar.Section($" AGENT BOARD {BoardVersion.Value}", Hex1bColor.Black, Hex1bColor.Cyan),
             bar.Divider("  "),
-            bar.Section("help")
+            bar.Section("help"),
+            ..HostLoadSections(bar, state)
         ]);
+
+    static Hex1b.Widgets.IInfoBarChild[] HostLoadSections(Hex1b.Widgets.InfoBarContext bar, DashState state)
+    {
+        var width = state.LayoutWidth > 0 ? state.LayoutWidth : 110;
+        if (width < 64)
+            return [];
+        return
+        [
+            bar.Spacer(),
+            bar.Section(HostLoad.HeaderText())
+        ];
+    }
 
     static void BindHelp(InputBindingsBuilder b, DashState state)
     {
@@ -1010,7 +1024,7 @@ internal static partial class Dashboard
     {
         return ctx.VStack(v =>
         [
-            HelpHeader(v),
+            HelpHeader(v, state),
             v.Padding(2, 1, v.VStack(body =>
             [
                 HelpLogo(body, state),
