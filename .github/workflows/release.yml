@@ -1,0 +1,156 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  check-tag:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          tag="${GITHUB_REF_NAME}"
+          if [ "$tag" != "v$version" ]; then
+            echo "tag $tag does not match VERSION $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  macos-arm64:
+    needs: check-tag
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: test "$(uname -m)" = arm64
+      - run: dotnet test tests/Board.Tests/Board.Tests.csproj --nologo
+      - run: ./scripts/pack-osx-arm64.sh
+      - run: artifacts/release/board-${{ needs.check-tag.outputs.version }}-osx-arm64/board --version | grep -Fx "${{ needs.check-tag.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: board-osx-arm64
+          path: artifacts/release/board-${{ needs.check-tag.outputs.version }}-osx-arm64.zip
+          if-no-files-found: error
+
+  linux-arm64:
+    needs: check-tag
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev zip
+      - run: dotnet test tests/Board.Tests/Board.Tests.csproj --nologo
+      - run: ./scripts/pack-linux.sh linux-arm64
+      - run: artifacts/release/board-${{ needs.check-tag.outputs.version }}-linux-arm64/board --version | grep -Fx "${{ needs.check-tag.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: board-linux-arm64
+          path: artifacts/release/board-${{ needs.check-tag.outputs.version }}-linux-arm64.zip
+          if-no-files-found: error
+
+  linux-x64:
+    needs: check-tag
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev zip
+      - run: dotnet test tests/Board.Tests/Board.Tests.csproj --nologo
+      - run: ./scripts/pack-linux.sh linux-x64
+      - run: artifacts/release/board-${{ needs.check-tag.outputs.version }}-linux-x64/board --version | grep -Fx "${{ needs.check-tag.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: board-linux-x64
+          path: artifacts/release/board-${{ needs.check-tag.outputs.version }}-linux-x64.zip
+          if-no-files-found: error
+
+  windows-x64:
+    needs: check-tag
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet test tests/Board.Tests/Board.Tests.csproj --nologo
+      - run: pwsh -File scripts/pack-win-x64.ps1
+      - shell: pwsh
+        run: |
+          $version = "${{ needs.check-tag.outputs.version }}"
+          $printed = (& "artifacts/release/board-$version-win-x64/board.exe" --version).Trim()
+          if ($printed -ne $version) {
+            Write-Error "board.exe --version printed '$printed'"
+            exit 1
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: board-win-x64
+          path: artifacts/release/board-${{ needs.check-tag.outputs.version }}-win-x64.zip
+          if-no-files-found: error
+
+  publish:
+    needs: [check-tag, macos-arm64, linux-arm64, linux-x64, windows-x64]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Write SHA256SUMS
+        working-directory: artifacts
+        run: |
+          sha256sum board-*-osx-arm64.zip board-*-linux-arm64.zip board-*-linux-x64.zip board-*-win-x64.zip > SHA256SUMS
+          cat SHA256SUMS
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check-tag.outputs.version }}
+        run: |
+          notes=$(printf '%s\n' \
+            "Agent Board ${VERSION}" \
+            "" \
+            "Mac, Linux, and Windows release." \
+            "" \
+            "Mac, Apple silicon:" \
+            "" \
+            "1. Download \`board-${VERSION}-osx-arm64.zip\` and \`SHA256SUMS\`." \
+            "2. Check the zip: \`shasum -a 256 -c SHA256SUMS\`." \
+            "3. Unzip it and keep every file from the zip in the same folder." \
+            "4. Run \`board --version\`. It prints \`${VERSION}\`." \
+            "" \
+            "Homebrew: \`brew update && brew upgrade board\`" \
+            "" \
+            "Linux ARM64 or x64:" \
+            "" \
+            "1. Download \`board-${VERSION}-linux-arm64.zip\` or \`board-${VERSION}-linux-x64.zip\`, and \`SHA256SUMS\`." \
+            "2. Check the zip: \`shasum -a 256 -c SHA256SUMS\`." \
+            "3. Unzip it and keep \`board\` and \`libhex1binterop.so\` in the same folder." \
+            "4. Run \`board --version\`. It prints \`${VERSION}\`." \
+            "" \
+            "Windows x64:" \
+            "" \
+            "1. Download \`board-${VERSION}-win-x64.zip\` and \`SHA256SUMS\`." \
+            "2. Check the zip with \`Get-FileHash\`." \
+            "3. Unzip it and keep every file from the zip in the same folder." \
+            "4. Run \`board.exe --version\`. It prints \`${VERSION}\`.")
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" artifacts/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "$notes"
+          else
+            gh release create "$GITHUB_REF_NAME" artifacts/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "$notes"
+          fi

@@ -1,6 +1,6 @@
 # Plan 024 — GitHub release builds
 
-**Status:** Draft  
+**Status:** Done  
 **Date:** December 22, 2026  
 **Depends on:** plan-013
 
