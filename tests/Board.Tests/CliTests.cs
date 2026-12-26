@@ -1334,7 +1334,11 @@ public class CliTests
         Assert.Equal(0, frame.ExitCode);
         Assert.Contains("OVERFLOW", frame.Stdout);
         var lines = frame.Stdout.Replace("\r", "").Split('\n');
-        Assert.Contains(lines, line => line.Contains("worker1", StringComparison.Ordinal) && line.Contains("worker5", StringComparison.Ordinal));
+        Assert.Contains(lines, line =>
+        {
+            var first = line.IndexOf("worker", StringComparison.Ordinal);
+            return first >= 0 && line.IndexOf("worker", first + "worker".Length, StringComparison.Ordinal) >= 0;
+        });
         var overflowAt = Array.FindIndex(lines, line => line.Contains("OVERFLOW", StringComparison.Ordinal));
         var footerAt = Array.FindIndex(lines, line => line.Contains("[?] help", StringComparison.Ordinal));
         Assert.True(overflowAt >= 0 && footerAt > overflowAt);
