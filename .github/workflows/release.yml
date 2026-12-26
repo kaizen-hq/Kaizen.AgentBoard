@@ -154,3 +154,51 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" artifacts/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "$notes"
           fi
+
+  update-tap:
+    needs: [check-tag, publish]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require the tap token
+        env:
+          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "HOMEBREW_TAP_TOKEN is not set" >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          repository: kaizen-hq/homebrew-tap
+          path: homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      - name: Read the Mac zip checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check-tag.outputs.version }}
+        run: |
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir /tmp/release
+          sha=$(awk -v name="board-${VERSION}-osx-arm64.zip" '$2 == name { print $1 }' /tmp/release/SHA256SUMS)
+          if [ -z "$sha" ]; then
+            echo "SHA256SUMS has no board-${VERSION}-osx-arm64.zip" >&2
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_ENV"
+      - name: Update the Homebrew formula
+        env:
+          VERSION: ${{ needs.check-tag.outputs.version }}
+        run: ./scripts/update-homebrew-formula.sh "$VERSION" "$sha" homebrew-tap/Formula/board.rb
+      - name: Push the tap update
+        env:
+          VERSION: ${{ needs.check-tag.outputs.version }}
+        run: |
+          git -C homebrew-tap config user.name "github-actions[bot]"
+          git -C homebrew-tap config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C homebrew-tap add Formula/board.rb
+          if git -C homebrew-tap diff --cached --quiet; then
+            echo "tap already points at $VERSION"
+            exit 0
+          fi
+          git -C homebrew-tap commit -m "Update board to ${VERSION}."
+          git -C homebrew-tap push origin HEAD:main
