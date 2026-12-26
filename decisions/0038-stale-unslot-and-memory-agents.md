@@ -17,8 +17,10 @@ that is not IDLE.
   dimmer gray than IDLE. New activity shows WORKING again.
 - BLOCKED, QUESTION, and APPROVAL stay visible while the session is quiet.
 - `tool.finished` clears the matching `Running` message.
-- A memory agent stays in the list and takes no slot. The match is a
-  `memories_v2` or `memory_v2` label, or a working folder with that name.
+- A Codex memory agent stays in the list and takes no slot. The match is
+  a Codex session with a `memories_v2` or `memory_v2` label, or a working
+  folder with that name. The same label on another client is ordinary
+  work.
 - A session on the list, with no report for one hour and with no open
   question or approval, leaves the live board and the list. A later
   report returns a memory agent to the list. Any other session takes
@@ -34,4 +36,5 @@ that is not IDLE.
 ## Sources
 
 - operator request, December 22, 2026
+- operator request, December 26, 2026: limit the memory-agent match to Codex
 - [requirements.md](../requirements.md) §3

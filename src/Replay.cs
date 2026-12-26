@@ -320,14 +320,15 @@ internal static class Replay
         && !CurrentRequests(session).Any()
         && session.Permissions.Count == 0;
 
-    // Codex names these threads memories_v2. Other clients use the same kind of label.
+    // Codex names these threads memories_v2. The same label on another client is ordinary work.
     public static bool IsMemoryAgent(SessionState session) =>
-        MemoryLabel(session.Name)
-        || MemoryLabel(session.Task)
-        || MemoryLabel(session.ConversationName)
-        || MemoryLabel(session.AgentType)
-        || MemoryLabel(session.SessionId)
-        || MemoryPath(session.Cwd);
+        string.Equals(session.Client, "codex", StringComparison.OrdinalIgnoreCase)
+        && (MemoryLabel(session.Name)
+            || MemoryLabel(session.Task)
+            || MemoryLabel(session.ConversationName)
+            || MemoryLabel(session.AgentType)
+            || MemoryLabel(session.SessionId)
+            || MemoryPath(session.Cwd));
 
     static bool Quiet(SessionState session, TimeSpan window) =>
         DateTimeOffset.UtcNow - session.LastReport >= window;

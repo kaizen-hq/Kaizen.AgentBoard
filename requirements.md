@@ -129,12 +129,13 @@ STALE is a dimmer gray than IDLE. New activity shows WORKING again.
 Outstanding questions and approval requests stay visible while a session
 is quiet. When a tool finishes, clear the matching `Running` message.
 
-A memory agent, such as Codex `memories_v2`, stays in the list and takes
-no slot. A session that is on the list, with no report for one hour and
-with no open question or approval, leaves the live board and the list.
-A later report brings it back: a memory agent returns to the list, and
-any other session takes the first free slot. A session that still holds
-a slot stays on the board.
+A Codex memory agent, such as `memories_v2`, stays in the list and takes
+no slot. The same label on a Grok or Claude session does not make that
+session a memory agent. A session that is on the list, with no report for
+one hour and with no open question or approval, leaves the live board and
+the list. A later report brings it back: a Codex memory agent returns to
+the list, and any other session takes the first free slot. A session that
+still holds a slot stays on the board.
 
 **X** removes the selected agent from its slot and leaves it in the list.
 The next hook or report gives that session the first free slot.

@@ -1113,6 +1113,21 @@ public class CliTests
     }
 
     [Fact]
+    public void Non_codex_session_with_a_memory_label_still_takes_a_slot()
+    {
+        using var home = new TempHome();
+        Emit(home, """{"sessionId":"grok","eventId":"g1","kind":"check_in","data":{"task":"memories_v2","client":"grok"}}""");
+        Emit(home, """{"sessionId":"claude","eventId":"c1","kind":"check_in","data":{"task":"watch memories_v2","client":"claude"}}""");
+
+        var live = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(live.Stdout);
+        var slots = doc.RootElement.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("sessionId").GetString()!, s => s.GetProperty("slot").GetInt32());
+        Assert.Equal(1, slots["grok"]);
+        Assert.Equal(2, slots["claude"]);
+    }
+
+    [Fact]
     public void Unslot_frees_the_slot_until_the_session_reports_again()
     {
         using var home = new TempHome();
