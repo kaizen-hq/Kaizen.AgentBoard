@@ -163,7 +163,10 @@ takes the lowest empty slot, unless it is a subagent. If that same
 session reports again, it returns to its old slot when that slot is still
 empty, otherwise the lowest empty slot. A subagent returns to its old
 slot only when the operator has placed it. A session with no stored
-events keeps its slot until it ends, a defrag or a prune.
+events keeps its slot until it ends, a defrag or a prune. The overflow
+list under the cards fills one column down to the footer, then opens the
+next column to the right. When the columns fill the width, more items
+continue below and the board can scroll.
 
 ### When a question stops blocking work
 

@@ -51,3 +51,4 @@ Architecture and product decisions for Agent Board, one file each.
 | [ADR-0037](0037-codex-auto-review-mark.md) | Read Codex's approval reviewer from the conversation file | Accepted | 2026-12-21 |
 | [ADR-0038](0038-stale-unslot-and-memory-agents.md) | STALE after thirty quiet minutes; X unslots; memory agents stay off the slots | Accepted | 2026-12-22 |
 | [ADR-0039](0039-subagents-start-in-the-list.md) | A subagent starts in the list | Accepted | 2026-12-26 |
+| [ADR-0040](0040-overflow-list-columns.md) | The overflow list fills columns to the right | Accepted | 2026-12-26 |

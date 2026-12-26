@@ -1322,6 +1322,26 @@ public class CliTests
     }
 
     [Fact]
+    public void Overflow_list_fills_down_then_opens_a_column_to_the_right()
+    {
+        using var home = new TempHome();
+        for (var i = 1; i <= 12; i++)
+            Emit(home, "{\"sessionId\":\"s" + i + "\",\"eventId\":\"e" + i + "\",\"kind\":\"check_in\",\"data\":{\"task\":\"agent " + i + "\",\"name\":\"Agent " + i + "\",\"client\":\"grok\"}}");
+        for (var i = 1; i <= 20; i++)
+            Emit(home, "{\"sessionId\":\"sub" + i + "\",\"eventId\":\"c" + i + "\",\"kind\":\"subagent.started\",\"data\":{\"client\":\"codex\",\"agentId\":\"sub" + i + "\",\"agentType\":\"worker" + i + "\",\"parentSessionId\":\"s1\"}}");
+
+        var frame = Run("ui-capture", home.BoardHome, env: Ui(0, 110, 36));
+        Assert.Equal(0, frame.ExitCode);
+        Assert.Contains("OVERFLOW", frame.Stdout);
+        var lines = frame.Stdout.Replace("\r", "").Split('\n');
+        Assert.Contains(lines, line => line.Contains("worker1", StringComparison.Ordinal) && line.Contains("worker5", StringComparison.Ordinal));
+        var overflowAt = Array.FindIndex(lines, line => line.Contains("OVERFLOW", StringComparison.Ordinal));
+        var footerAt = Array.FindIndex(lines, line => line.Contains("[?] help", StringComparison.Ordinal));
+        Assert.True(overflowAt >= 0 && footerAt > overflowAt);
+        Assert.Contains(lines.Skip(overflowAt).Take(footerAt - overflowAt), line => line.Contains("worker1", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Grok_hook_receipt_binds_mcp_report_to_the_calling_session()
     {
         using var home = new TempHome();

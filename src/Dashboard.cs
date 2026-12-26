@@ -309,6 +309,10 @@ internal static partial class Dashboard
         var live = Replay.Live(view.Sessions);
         var sessions = Order(live, state.Stable);
         var overflow = Overflow(sessions);
+        state.OverflowCount = overflow.Count;
+        var overflowLayout = MeasureOverflow(state, overflow.Count);
+        state.OverflowItemRows = overflowLayout.ItemRows;
+        state.OverflowColumns = overflowLayout.ColumnsFit;
         if (state.Stable)
         {
             if (state.SelectedOverflow >= overflow.Count)
@@ -417,20 +421,7 @@ internal static partial class Dashboard
                     }, state.GridTop, state.GridLeft)
                 };
                 if (overflow.Count > 0)
-                {
-                    children.Add(v.Text("OVERFLOW"));
-                    for (var i = 0; i < overflow.Count; i++)
-                    {
-                        var session = overflow[i];
-                        var mark = i == state.SelectedOverflow ? "▸" : " ";
-                        var label = Replay.PrimaryLabel(session);
-                        var row = v.ThemePanel(
-                            theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
-                            v.Text($"{mark} {label,-8} {session.Client ?? "-",-8} {Replay.DisplayName(session)}  {Replay.SummaryLine(session)}").Ellipsis());
-                        var clicked = session;
-                        children.Add(Clickable(v, row, () => ClickSession(sessions, state, clicked)));
-                    }
-                }
+                    children.Add(BuildOverflow(v, overflow, sessions, state, cards: true));
 
                 return children.ToArray();
             });
@@ -507,7 +498,8 @@ internal static partial class Dashboard
     {
         var width = state.LayoutWidth > 0 ? state.LayoutWidth : 110;
         var height = state.LayoutHeight > 0 ? state.LayoutHeight : 36;
-        var avail = Math.Max(1, height - 2 - HintLines(state).Length);
+        var band = MeasureOverflow(state, state.OverflowCount).BandHeight;
+        var avail = Math.Max(1, height - 2 - HintLines(state).Length - band);
         var min = new CardSize(MinCardWidth, MinCardHeight);
         if (state.Columns <= 0)
         {
@@ -516,6 +508,21 @@ internal static partial class Dashboard
             if ((BoardStore.SlotCount + auto - 1) / auto * (MinCardHeight + 1) > avail)
                 auto = ColumnsForWidth(width - 1);
             var autoRows = (BoardStore.SlotCount + auto - 1) / auto;
+            if (state.OverflowCount > 0)
+            {
+                // Keep every card row on screen when the overflow list needs a band under the board.
+                var autoHeight = Math.Clamp(avail / autoRows - 1, FloorCardHeight, MinCardHeight);
+                var autoCard = new CardSize(MinCardWidth, autoHeight);
+                var autoVisible = Math.Max(1, avail / (autoHeight + 1));
+                if (autoRows > autoVisible)
+                    auto = ColumnsForWidth(Math.Max(1, width - 1));
+                autoRows = (BoardStore.SlotCount + auto - 1) / auto;
+                autoHeight = Math.Clamp(avail / autoRows - 1, FloorCardHeight, MinCardHeight);
+                autoCard = new CardSize(MinCardWidth, autoHeight);
+                autoVisible = Math.Max(1, avail / (autoHeight + 1));
+                return new GridLayout(auto, autoRows, autoCard, 0, Math.Min(autoVisible, autoRows), auto);
+            }
+
             return new GridLayout(auto, autoRows, min, 0, autoRows, auto);
         }
 
@@ -791,20 +798,7 @@ internal static partial class Dashboard
 
                 var overflow = Overflow(sessions);
                 if (overflow.Count > 0)
-                {
-                    children.Add(v.Text("OVERFLOW"));
-                    for (var i = 0; i < overflow.Count; i++)
-                    {
-                        var session = overflow[i];
-                        var mark = i == state.SelectedOverflow ? "▸" : " ";
-                        var label = Replay.PrimaryLabel(session);
-                        var row = v.ThemePanel(
-                            theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
-                            v.Text($"{mark} ● [--] {label,-8} {session.Client ?? "-",-8} {ListName(session)}  {Replay.SummaryLine(session)}  {Age(session)}").Ellipsis());
-                        var clicked = session;
-                        children.Add(Clickable(v, row, () => ClickSession(sessions, state, clicked)));
-                    }
-                }
+                    children.Add(BuildOverflow(v, overflow, sessions, state, cards: false));
 
                 return children.ToArray();
             }
@@ -1034,6 +1028,7 @@ internal static partial class Dashboard
                 body.Text("  A live session keeps its slot. An ended session frees it."),
                 body.Text("  Select with 1-9, 0 for 10, - for 11, and = for 12."),
                 body.Text("  A thirteenth live session waits in OVERFLOW."),
+                body.Text("  The overflow list fills down to the footer, then to the right."),
                 body.Text("  Codex memory agents stay in the list and take no slot."),
                 body.Text("  A subagent starts in the list. P or a slot key can place it."),
                 body.Text("  A list session with no report for an hour leaves the board."),
@@ -1379,6 +1374,98 @@ internal static partial class Dashboard
     static List<SessionState> Overflow(List<SessionState> sessions) =>
         sessions.Where(s => s.Slot is < 1 or > BoardStore.SlotCount).OrderBy(Replay.DisplayName).ThenBy(s => s.SessionId).ToList();
 
+    const int OverflowMinColumnWidth = 28;
+
+    readonly record struct OverflowLayout(int BandHeight, int ItemRows, int ColumnsFit, int ColumnWidth);
+
+    // Fill one column down to the footer, then open the next column to the right.
+    static OverflowLayout MeasureOverflow(DashState state, int count)
+    {
+        if (count <= 0)
+            return default;
+
+        var width = state.LayoutWidth > 0 ? state.LayoutWidth : 110;
+        var height = state.LayoutHeight > 0 ? state.LayoutHeight : 36;
+        var avail = Math.Max(1, height - 2 - HintLines(state).Length);
+        var maxBand = Math.Max(2, avail - MinCardArea(state, width));
+        var itemRows = Math.Min(count, Math.Max(1, maxBand - 1));
+        var columnWidth = OverflowColumnWidth(width);
+        var columnsFit = Math.Max(1, width / columnWidth);
+        return new OverflowLayout(1 + itemRows, itemRows, columnsFit, columnWidth);
+    }
+
+    static int MinCardArea(DashState state, int width)
+    {
+        if (!state.Cards)
+            return Math.Min(BoardStore.SlotCount, 6);
+
+        var columns = state.Columns <= 0 ? ColumnsForWidth(width) : state.Columns;
+        var rows = (BoardStore.SlotCount + columns - 1) / columns;
+        return rows * (FloorCardHeight + 1);
+    }
+
+    static int OverflowColumnWidth(int width)
+    {
+        var columns = Math.Max(1, width / OverflowMinColumnWidth);
+        return Math.Max(1, width / columns);
+    }
+
+    static Hex1bWidget BuildOverflow(WidgetContext<VStackWidget> ctx, List<SessionState> overflow, List<SessionState> sessions, DashState state, bool cards)
+    {
+        var layout = MeasureOverflow(state, overflow.Count);
+        var columnsNeeded = (overflow.Count + layout.ItemRows - 1) / layout.ItemRows;
+        var groups = (columnsNeeded + layout.ColumnsFit - 1) / layout.ColumnsFit;
+        var width = state.LayoutWidth > 0 ? state.LayoutWidth : 110;
+        return ctx.VStack(v =>
+        {
+            var children = new List<Hex1bWidget> { v.Text("OVERFLOW") };
+            for (var group = 0; group < groups; group++)
+            {
+                var groupStart = group * layout.ColumnsFit;
+                var groupColumns = Math.Min(layout.ColumnsFit, columnsNeeded - groupStart);
+                var columnsForWidth = columnsNeeded <= layout.ColumnsFit ? columnsNeeded : layout.ColumnsFit;
+                var columnWidth = Math.Max(1, width / Math.Max(1, columnsForWidth));
+                children.Add(v.HStack(h =>
+                {
+                    var cells = new List<Hex1bWidget>();
+                    for (var column = 0; column < groupColumns; column++)
+                    {
+                        var columnIndex = groupStart + column;
+                        cells.Add(h.VStack(col =>
+                        {
+                            var rows = new List<Hex1bWidget>();
+                            for (var row = 0; row < layout.ItemRows; row++)
+                            {
+                                var i = columnIndex * layout.ItemRows + row;
+                                if (i >= overflow.Count)
+                                    break;
+                                rows.Add(OverflowRow(col, overflow[i], sessions, state, i, cards, columnWidth));
+                            }
+                            return rows.ToArray();
+                        }).FixedWidth(columnWidth));
+                    }
+                    return cells.ToArray();
+                }));
+            }
+
+            return children.ToArray();
+        });
+    }
+
+    static Hex1bWidget OverflowRow<TParent>(WidgetContext<TParent> ctx, SessionState session, List<SessionState> sessions, DashState state, int index, bool cards, int width)
+        where TParent : Hex1bWidget
+    {
+        var mark = state.SelectedOverflow == index ? "▸" : " ";
+        var label = Replay.PrimaryLabel(session);
+        var text = cards
+            ? $"{mark} {label,-8} {session.Client ?? "-",-8} {Replay.DisplayName(session)}  {Replay.SummaryLine(session)}"
+            : $"{mark} ● [--] {label,-8} {session.Client ?? "-",-8} {ListName(session)}  {Replay.SummaryLine(session)}  {Age(session)}";
+        var row = ctx.ThemePanel(
+            theme => theme.Set(GlobalTheme.ForegroundColor, StateColor(label)),
+            ctx.Text(text).Ellipsis());
+        return Clickable(ctx, row, () => ClickSession(sessions, state, session)).FixedWidth(width);
+    }
+
     static void MoveSelection(List<SessionState> sessions, DashState state, int delta, bool vertical = false)
     {
         state.SlotDigits = "";
@@ -1396,7 +1483,10 @@ internal static partial class Dashboard
         var overflow = Overflow(sessions);
         if (state.SelectedOverflow >= 0)
         {
-            var next = state.SelectedOverflow + delta;
+            var itemRows = Math.Max(1, state.OverflowItemRows);
+            var next = vertical
+                ? state.SelectedOverflow + delta
+                : state.SelectedOverflow + delta * itemRows;
             if (next < 0)
             {
                 state.SelectedOverflow = -1;
@@ -1590,6 +1680,9 @@ internal static partial class Dashboard
         public int Selected;
         public int SelectedSlot = 1;
         public int SelectedOverflow = -1;
+        public int OverflowCount;
+        public int OverflowItemRows = 1;
+        public int OverflowColumns = 1;
         public bool Moving;
         public int PaneIndex;
         public string? SelectedSessionId;
