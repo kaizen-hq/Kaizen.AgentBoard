@@ -1172,6 +1172,22 @@ public class CliTests
     }
 
     [Fact]
+    public void Codex_memory_thread_in_the_memories_v2_folder_stays_in_the_list()
+    {
+        using var home = new TempHome();
+        Hook(home, "codex", """{"hook_event_name":"SessionStart","session_id":"work","cwd":"/tmp/project"}""");
+        Hook(home, "codex", """{"hook_event_name":"SessionStart","session_id":"mem","cwd":"/Users/me/.codex/memories_v2"}""");
+
+        var live = Run("list --json", home.BoardHome);
+        using var doc = JsonDocument.Parse(live.Stdout);
+        var sessions = doc.RootElement.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("sessionId").GetString()!, s => s);
+        Assert.Equal(1, sessions["work"].GetProperty("slot").GetInt32());
+        Assert.Equal(0, sessions["mem"].GetProperty("slot").GetInt32());
+        Assert.Contains("memories_v2", Run("list", home.BoardHome).Stdout);
+    }
+
+    [Fact]
     public void Non_codex_session_with_a_memory_label_still_takes_a_slot()
     {
         using var home = new TempHome();

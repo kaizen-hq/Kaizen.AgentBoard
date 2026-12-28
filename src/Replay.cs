@@ -118,8 +118,12 @@ internal static class Replay
             session.Client = PreferClient(session.Client, d.Client);
         if (!string.IsNullOrWhiteSpace(d.Project))
             session.Project = d.Project;
-        if (!string.IsNullOrWhiteSpace(d.Cwd) && string.IsNullOrWhiteSpace(session.Project))
-            session.Project = Path.GetFileName(d.Cwd.TrimEnd(Path.DirectorySeparatorChar));
+        if (!string.IsNullOrWhiteSpace(d.Cwd))
+        {
+            session.Cwd = d.Cwd;
+            if (string.IsNullOrWhiteSpace(session.Project))
+                session.Project = Path.GetFileName(d.Cwd.TrimEnd(Path.DirectorySeparatorChar));
+        }
         if (!string.IsNullOrWhiteSpace(d.ParentSessionId))
             session.ParentSessionId = d.ParentSessionId;
         if (!string.IsNullOrWhiteSpace(d.AgentType))
@@ -328,6 +332,7 @@ internal static class Replay
             || MemoryLabel(session.ConversationName)
             || MemoryLabel(session.AgentType)
             || MemoryLabel(session.SessionId)
+            || MemoryLabel(session.Project)
             || MemoryPath(session.Cwd));
 
     static bool Quiet(SessionState session, TimeSpan window) =>

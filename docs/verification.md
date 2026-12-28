@@ -21,6 +21,7 @@
 - a working session with no report for 31 minutes shows stale, and a new report shows working again
 - a finished tool clears the matching Running message
 - a Codex memories_v2 session stays in the list with no slot
+- a Codex thread whose working folder is memories_v2 stays in the list with no slot
 - a Grok or Claude session with a memories_v2 label still takes a slot
 - a session on the list with no report for an hour leaves the live list, and a later report returns a Codex memory agent to the list or another session to the first free slot
 - X frees the selected slot until that session reports again

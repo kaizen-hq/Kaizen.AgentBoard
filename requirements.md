@@ -136,7 +136,8 @@ Outstanding questions and approval requests stay visible while a session
 is quiet. When a tool finishes, clear the matching `Running` message.
 
 A Codex memory agent, such as `memories_v2`, stays in the list and takes
-no slot. The same label on a Grok or Claude session does not make that
+no slot. A Codex thread whose working folder is `memories_v2` is a memory
+agent. The same label on a Grok or Claude session does not make that
 session a memory agent. A session that is on the list, with no report for
 one hour and with no open question or approval, leaves the live board and
 the list. A later report brings it back: a Codex memory agent returns to
